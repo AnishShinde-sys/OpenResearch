@@ -200,7 +200,7 @@ export type CreateAgentProfileReq = { harness: string; name: string; icon?: unkn
 
 export type CreateChatSessionReq = { profile?: string | null; projectId: string; harness?: string | null; model?: string | null; serviceTier?: string | null; permissionMode?: string | null; planMode?: boolean; reasoningLevel?: string | null; disabledLitSources?: string[] | null };
 
-export type CreateExperimentReq = { title: string; description?: string | null; parent?: string | null; baseline?: boolean; runCommand?: string | null };
+export type CreateExperimentReq = { title: string; description?: string | null; parent?: string | null; baseline?: boolean; runCommand?: string | null; postTraining?: ExperimentPlan | null };
 
 export type CreatePostBody = { body: string; replyTo?: number | null };
 
@@ -278,13 +278,17 @@ export type ErrorDetail = { error: string; code: FileChangedCode; currentVersion
 
 export type Estimated = { text: string };
 
-export type ExpRunArgs = { experimentId: string; disk?: number | null; provider?: string | null; backend?: string | null; flavor?: string | null; org?: string | null; host?: string | null; container?: string | null; noContainer?: boolean; manifest?: string | null; image?: string | null; timeout?: string | null; cpus?: number | null; mem?: string | null; partition?: string | null; qos?: string | null; nodelist?: string | null; constraint?: string | null; exclude?: string | null; sbatchArgs?: string[]; force?: boolean; invocationContext?: string | null; agentOrigin?: string | null; codexThreadId?: string | null; callerConfigDir?: string | null; callerPythonOverrides?: Record<string, string>; callerComputeSettings?: Record<string, string | null> | null };
+export type ExpRunArgs = { postTrainingRun?: PostTrainingRunPlan | null; experimentId: string; disk?: number | null; provider?: string | null; backend?: string | null; flavor?: string | null; org?: string | null; host?: string | null; container?: string | null; noContainer?: boolean; manifest?: string | null; image?: string | null; timeout?: string | null; cpus?: number | null; mem?: string | null; partition?: string | null; qos?: string | null; nodelist?: string | null; constraint?: string | null; exclude?: string | null; sbatchArgs?: string[]; force?: boolean; invocationContext?: string | null; agentOrigin?: string | null; codexThreadId?: string | null; callerConfigDir?: string | null; callerPythonOverrides?: Record<string, string>; callerComputeSettings?: Record<string, string | null> | null };
+
+export type Experiment = { experimentId: string; orchestratorChatId: string; workerChatId?: string | null; plan: ExperimentPlan; input: ModelSource; baseCommit: string; runs: PlannedRun[]; selectedRunId?: string | null; outputCheckpointId?: string | null; retryAfterRunId?: string | null; retries: Retry[] };
 
 export type ExperimentDetail = { experiment: LocalExperiment };
 
 export type ExperimentList = { experiments: LocalExperiment[]; project: ProjectView };
 
 export type ExperimentPath = { id: string };
+
+export type ExperimentPlan = { goal: string; method: string; configuration: Record<string, unknown>; allowedChanges: string[]; maxRuns: number; gyms: Gym[]; evaluationSuite: string; input: ModelInput };
 
 export type ExperimentView = "overview" | "terminal" | "trackio";
 
@@ -347,6 +351,8 @@ export type GpuUsage = { index: number; name: string; uuid: string | null; share
 export type GpuUse = { index: number; runId: string | null; busy: boolean | null; utilization: number | null; memoryUsedBytes: number | null; memoryTotalBytes: number | null; powerWatts: number | null; temperatureC: number | null };
 
 export type GpusQuery = { backend: string };
+
+export type Gym = { id: string; revision: string };
 
 export type Harness = { id: HarnessId; profile?: AgentProfile; label?: AgentLabel; off?: boolean; hasChats?: boolean; foundProviders?: { id: string; name?: string; baseUrl?: string; npm?: string; env?: string[]; sources: ("auth" | "config" | "env" | "catalog")[]; configPath?: string; removable: boolean; label?: AgentLabel }[]; offProviders?: string[]; name: string; installed: boolean; installBroken: boolean; binPath?: string; managed?: boolean; version?: string; authenticated: boolean; authState: HarnessAuthState; authMethod?: "oauth" | "apiKey" | "thirdParty" | "local"; authProvider?: string; loginEligible?: boolean; authCheckFailed?: boolean; accountLoading?: boolean; account?: string; accountName?: string; org?: string; plan?: string; agentReady: boolean; agentNote?: string; setupUrl?: string; authEnvKey?: string; needsConnectionAdapter?: boolean; adapterMissing?: boolean; logo?: string; needsConfigRepair?: boolean; supportsSteering: boolean; supportsCompaction: boolean; catalogPending?: boolean; catalogEmpty?: boolean; fullAccessNeedsRootConsent?: boolean; models: HarnessModel[]; defaultModel?: string; options?: HarnessOptions };
 
@@ -486,9 +492,13 @@ export type ModalTokenSource = "env" | "syncedEnv" | "modalToml";
 
 export type ModelFeed = { featured: FeaturedModel[]; nudge: ModelNudge | null; releases?: Record<string, string> };
 
+export type ModelInput = { model: string; type: "base" } | { experiment: string; type: "checkpoint" };
+
 export type ModelName = { key: string; family: string; series: string; version: number[] | null; label: string; variant: ModelVariant; variantRank: number; superseded: boolean };
 
 export type ModelNudge = { id: string; model: string; kind: NudgeKind; until?: string | null; message?: string | null; colors: NudgeColors };
+
+export type ModelSource = { baseModel: string; checkpointId?: string | null; sourceExperimentId?: string | null; sourceRunId?: string | null };
 
 export type ModelVariant = { effort: string | null; speed: string | null; fast: boolean; thinking: boolean; context: string | null };
 
@@ -614,7 +624,11 @@ export type PlanUsage = { harness: HarnessId; profile?: string | null; plan: str
 
 export type PlanWindow = { minutes: number | null; model: string | null; remainingPercent: number; resetsAt: string | null };
 
+export type PlannedRun = { runId: string; plan: PostTrainingRunPlan; retryOf?: string | null };
+
 export type PostReply = { post: StoredSwarmPost };
+
+export type PostTrainingRunPlan = { method: string; seed: number; changes: Record<string, unknown> };
 
 export type Preflight = { kubectlFound: boolean; reachable: boolean; canCreateJobs: boolean; canPatchJobs: boolean; error?: string | null };
 
@@ -754,6 +768,10 @@ export type ResumeChatReq = { model?: string | null; serviceTier?: string | null
 
 export type Resumed = { ok: boolean; turn?: SendMessageResult | null };
 
+export type Retry = { runId: string; reason: string; requestedAt: number };
+
+export type RetryRequest = { runId: string; reason: string };
+
 export type ReviseRequest = { experimentId: string };
 
 export type Revised = { run: ApiRun; revising: boolean };
@@ -819,6 +837,8 @@ export type SearchRequest = { q: string; scope: SearchScope; sessionId?: string 
 export type SearchScope = "chat" | "project" | "all";
 
 export type SelectBranchReq = { leafId: string };
+
+export type SelectRequest = { runId: string; checkpointId?: string | null };
 
 export type SendChatReq = { text: string; clientTurnId?: string | null; model?: string | null; serviceTier?: string | null; permissionMode?: string | null; planMode?: boolean | null; reasoningLevel?: string | null; attachments?: AttachmentRef[]; images?: LegacyImageAttachment[]; annotations?: TextAnnotation[]; mode?: SendMode | null };
 
@@ -972,7 +992,7 @@ export type StarterPromptsQuery = { profile?: string | null; harness?: string | 
 
 export type StatusQuery = { scheduler?: boolean; run?: string | null };
 
-export type StatusView = { experiment: LocalExperiment; parentBranch?: string | null; projectRunCommand?: string | null; runs: ApiRun[]; selected?: string | null; monitor: unknown; monitorError?: string | null; scheduler?: unknown };
+export type StatusView = { experiment: LocalExperiment; postTraining?: Experiment | null; parentBranch?: string | null; projectRunCommand?: string | null; runs: ApiRun[]; selected?: string | null; monitor: unknown; monitorError?: string | null; scheduler?: unknown };
 
 export type StopBy = "user" | "agent" | "rule";
 
@@ -1609,6 +1629,18 @@ export interface Commands {
     params: ProjectIdPath;
     input: null;
     output: ExperimentList;
+    error: ApiError;
+  };
+  "experiments.retryPostTrainingRun": {
+    params: ExperimentPath;
+    input: RetryRequest;
+    output: Experiment;
+    error: ApiError;
+  };
+  "experiments.selectPostTrainingRun": {
+    params: ExperimentPath;
+    input: SelectRequest;
+    output: Experiment;
     error: ApiError;
   };
   "experiments.status": {
@@ -2992,6 +3024,8 @@ export const commands = {
   "experiments.estimate": { method: "POST", path: "/api/experiments/{id}/estimate" },
   "experiments.get": { method: "GET", path: "/api/experiments/{id}" },
   "experiments.list": { method: "GET", path: "/api/projects/{id}/experiments" },
+  "experiments.retryPostTrainingRun": { method: "POST", path: "/api/experiments/{id}/post-training/retry" },
+  "experiments.selectPostTrainingRun": { method: "POST", path: "/api/experiments/{id}/post-training/select" },
   "experiments.status": { method: "GET", path: "/api/experiments/{id}/status" },
   "experiments.update": { method: "PATCH", path: "/api/experiments/{id}" },
   "experiments.wake": { method: "POST", path: "/api/experiments/{id}/wake" },

@@ -29,6 +29,13 @@ diesel::table! {
 }
 
 diesel::table! {
+    post_training_experiments (experiment_id) {
+        experiment_id -> Text,
+        record_json -> Jsonb,
+    }
+}
+
+diesel::table! {
     remote_cleanups (run_id) {
         run_id -> Text,
         backend_json -> Jsonb,

@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod post_training;
 pub mod usage;
 
 use std::collections::{HashMap, HashSet};
@@ -425,6 +426,7 @@ pub struct CreateExperimentReq {
     #[serde(default)]
     pub baseline: bool,
     pub run_command: Option<String>,
+    pub post_training: Option<crate::post_training::ExperimentPlan>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -458,11 +460,15 @@ impl Command for CreateExperiment {
             ));
         }
         let chat = cx.chat?;
+        let owners = cx.runs.owners;
         let host = cx.host;
         blocking_api(move || {
             let store = Store::open()?;
             let project = crate::resolve::resolve_project(&store, &id)?;
             let _admission = host.admit(Admit::Project(&project.id))?;
+            if let Some(chat) = &chat {
+                crate::post_training::require_orchestrator(&store, chat).map_err(refused)?;
+            }
             let parent = match &req.parent {
                 Some(parent_id) => Some(RunsDb(&store).get_local_experiment(parent_id)?.ok_or_else(|| {
                     crate::resolve::not_found(format!(
@@ -473,14 +479,33 @@ impl Command for CreateExperiment {
                 None if req.baseline => None,
                 None => crate::experiments::project_root(&store, &project.id)?,
             };
+            let post_training = match req.post_training {
+                Some(plan) => {
+                    let owner = chat.as_deref().ok_or_else(|| bad_request("Create post-training experiments from the orchestrator chat."))?;
+                    let session = owners.chats.get_chat_session(&store, owner)?
+                        .ok_or_else(|| bad_request("The orchestrator chat no longer exists."))?;
+                    if session.project_id != project.id {
+                        return Err(bad_request("The orchestrator must belong to this project."));
+                    }
+                    Some(crate::post_training::prepare(&store, &project, parent.as_ref(), owner, plan).map_err(refused)?)
+                }
+                None => {
+                    if let Some(parent) = &parent {
+                        if crate::post_training::get(&store, &parent.id)?.is_some() {
+                            return Err(bad_request("A child of a post-training experiment needs its own explicit experiment plan."));
+                        }
+                    }
+                    None
+                }
+            };
             let experiment = crate::experiments::create_experiment(
                 &store,
                 &project,
                 parent.as_ref(),
-                Some(req.title),
-                req.description,
-                req.run_command,
-                chat.clone(),
+                crate::experiments::ExperimentSpec {
+                    title: Some(req.title), description: req.description,
+                    run_command: req.run_command, chat_session_id: chat.clone(), post_training,
+                },
             )
             .map_err(refused)?;
             let mut warnings = Vec::new();

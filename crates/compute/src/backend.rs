@@ -68,6 +68,9 @@ pub struct RunSpec {
 #[derive(clap::Args, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpRunArgs {
+    /// JSON file declaring the method, seed and allowed configuration changes for this post-training run.
+    #[arg(long = "run-plan", value_parser = parse_post_training_run_plan)]
+    pub post_training_run: Option<PostTrainingRunPlan>,
     #[serde(rename = "experimentId")]
     pub exp_id: String,
     /// Estimate stage and total duration from the parent, and their cost on the chosen compute,
@@ -216,6 +219,19 @@ pub struct ExpRunArgs {
     #[arg(skip)]
     #[serde(default)]
     pub caller_compute_settings: Option<std::collections::BTreeMap<String, Option<String>>>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PostTrainingRunPlan {
+    pub method: String,
+    pub seed: u64,
+    pub changes: BTreeMap<String, serde_json::Value>,
+}
+
+fn parse_post_training_run_plan(path: &str) -> Result<PostTrainingRunPlan, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("Could not read {path}: {error}"))?;
+    serde_json::from_slice(&bytes).map_err(|error| format!("Invalid run plan in {path}: {error}"))
 }
 
 impl ExpRunArgs {

@@ -4,7 +4,7 @@ import { anything, array, boolean, type Check, type Checked, either, literal, no
 const id = either(number, string)
 const fault = object({ code: number, message: string })
 
-const delegate = object({ task: string, title: optional(string), review: optional(boolean), notify: optional(boolean), worktree: optional(literal('own')) })
+const delegate = object({ task: string, title: optional(string), review: optional(boolean), notify: optional(boolean), worktree: optional(literal('own')), experimentId: optional(string) })
 const question = object({ question: string, options: array(string) })
 const step = either(
   object({ say: string }),

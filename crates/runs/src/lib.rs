@@ -14,6 +14,7 @@ pub mod logs;
 pub mod media;
 pub mod monitor;
 pub mod notify;
+pub mod post_training;
 pub mod process;
 mod reconcile;
 mod remote_cleanup;

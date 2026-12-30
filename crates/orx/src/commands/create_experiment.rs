@@ -28,6 +28,10 @@ pub async fn run(mut args: crate::CreateExperimentArgs) -> Result<()> {
             parent: args.parent,
             baseline: args.baseline,
             run_command: args.run_command,
+            post_training: args
+                .post_training_plan
+                .map(|path| -> Result<_> { Ok(serde_json::from_slice(&std::fs::read(path)?)?) })
+                .transpose()?,
         },
     )
     .await?;

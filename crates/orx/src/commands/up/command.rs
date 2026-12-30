@@ -549,6 +549,8 @@ commands![
     agents::commands::profiles::CreateAgentProfile,
     chats::commands::CreateChatSession,
     runs::commands::CreateExperiment,
+    runs::commands::post_training::SelectExperimentRun,
+    runs::commands::post_training::RetryExperimentRun,
     projects::routes::CreateProject,
     remote_app::commands::CreateRemoteSession,
     runs::commands::engine::CreateRun,

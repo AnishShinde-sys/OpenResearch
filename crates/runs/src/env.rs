@@ -24,7 +24,37 @@ pub(crate) fn run_source(run: &compute::StoredRun) -> Result<compute::CommitSour
 
 fn saved_run_env(run: &compute::StoredRun) -> Result<std::collections::HashMap<String, String>> {
     store::Store::open()
-        .and_then(|store| projects::env::saved(&store, &run.project_id))
+        .and_then(|store| {
+            let mut env = projects::env::saved(&store, &run.project_id)?;
+            if let Some(trial) = crate::post_training::get(&store, &run.experiment_id)? {
+                let planned = trial
+                    .runs
+                    .iter()
+                    .find(|planned| planned.run_id == run.id)
+                    .with_context(|| {
+                        format!("Run {} has no recorded post-training plan.", run.id)
+                    })?;
+                let mut configuration = trial.plan.configuration.clone();
+                configuration.extend(planned.plan.changes.clone());
+                env.insert(
+                    "ORX_POSTTRAIN_RUN".into(),
+                    serde_json::to_string(&planned.plan)?,
+                );
+                env.insert(
+                    "ORX_POSTTRAIN_CONFIG".into(),
+                    serde_json::to_string(&configuration)?,
+                );
+                env.insert(
+                    "ORX_POSTTRAIN_PLAN".into(),
+                    serde_json::to_string(&trial.plan)?,
+                );
+                env.insert(
+                    "ORX_POSTTRAIN_INPUT".into(),
+                    serde_json::to_string(&trial.input)?,
+                );
+            }
+            Ok(env)
+        })
         .with_context(|| {
             format!(
                 "Couldn't read project {}'s environment for run {}.",
