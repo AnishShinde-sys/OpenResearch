@@ -13,6 +13,7 @@ runs:
   using: composite
   steps:
     - name: Mount Node cache
+      if: github.repository == 'alphaXiv/OpenResearch'
       uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c
       with:
         key: ${{ github.repository }}-node-v1-${{ runner.os }}-${{ runner.arch }}
@@ -29,6 +30,7 @@ runs:
       run: |
         set -euo pipefail
 
+        sudo mkdir -p "$CACHE_PATH"
         if [ ! -w "$CACHE_PATH" ]; then
           sudo chown -R "$USER" "$CACHE_PATH"
         fi

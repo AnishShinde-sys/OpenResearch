@@ -452,6 +452,11 @@ impl Command for CreateExperiment {
         ProjectIdPath { id }: ProjectIdPath,
         req: CreateExperimentReq,
     ) -> Answer<CreatedExperiment> {
+        if req.baseline && req.parent.is_some() {
+            return Err(bad_request(
+                "Choose either a new baseline or a parent experiment, not both.",
+            ));
+        }
         let chat = cx.chat?;
         let host = cx.host;
         blocking_api(move || {

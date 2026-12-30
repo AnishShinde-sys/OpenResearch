@@ -31,7 +31,7 @@ env:
 jobs:
   changes:
     name: Select checks
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     outputs:
       frontend: ${{ steps.changes.outputs.frontend }}
       rust: ${{ steps.changes.outputs.rust }}
@@ -56,7 +56,7 @@ jobs:
 
   workflow-lint:
     name: Workflow lint
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - &source-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +64,7 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.source-sha || github.sha }}
       - name: Mount lint tools cache
+        if: github.repository == 'alphaXiv/OpenResearch'
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c
         with:
           key: ${{ github.repository }}-lint-tools-v1-${{ runner.os }}-${{ runner.arch }}
@@ -79,6 +80,7 @@ jobs:
         run: |
           set -euo pipefail
 
+          sudo mkdir -p "$TOOLS_DIR"
           if [ ! -w "$TOOLS_DIR" ]; then
             sudo chown -R "$USER" "$TOOLS_DIR"
           fi
@@ -119,7 +121,7 @@ jobs:
     name: Frontend
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
@@ -155,7 +157,7 @@ jobs:
     name: E2E harness
     needs: changes
     if: needs.changes.outputs.harness == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - *source-checkout
       - *actions-checkout
@@ -171,7 +173,7 @@ jobs:
     name: TypeScript lint
     needs: changes
     if: needs.changes.outputs.typescript-lint == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - *source-checkout
       - *actions-checkout
@@ -190,7 +192,7 @@ jobs:
     name: Rust lint
     needs: changes
     if: needs.changes.outputs.rust-lint == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - *source-checkout
       - *actions-checkout
@@ -221,10 +223,10 @@ jobs:
     name: End-to-end
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-16vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     env:
       PLAYWRIGHT_BROWSERS_PATH: /mnt/orx-ms-playwright
-      ORX_E2E_WORKERS: '12'
+      ORX_E2E_WORKERS: ${{ github.repository == 'alphaXiv/OpenResearch' && '12' || '2' }}
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - *source-checkout
@@ -237,12 +239,14 @@ jobs:
             cp .ci-actions/e2e/src/fake-ssh.ts .ci-actions/e2e/src/shape.ts e2e/src/
           fi
       - name: Mount Playwright browsers
+        if: github.repository == 'alphaXiv/OpenResearch'
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c
         with:
           key: ${{ github.repository }}-playwright-browsers-v1-${{ runner.os }}-${{ runner.arch }}
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           commit: ${{ env.STICKYDISK_COMMIT }}
       - name: Mount apt package archives
+        if: github.repository == 'alphaXiv/OpenResearch'
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c
         with:
           key: ${{ github.repository }}-apt-e2e-v1-${{ runner.os }}-${{ runner.arch }}
@@ -337,9 +341,10 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86_64, aarch64]
-    runs-on: ${{ matrix.arch == 'aarch64' && 'blacksmith-8vcpu-ubuntu-2204-arm' || 'blacksmith-8vcpu-ubuntu-2204' }}
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && (matrix.arch == 'aarch64' && 'blacksmith-8vcpu-ubuntu-2204-arm' || 'blacksmith-8vcpu-ubuntu-2204') || (matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04') }}
     steps:
       - name: Mount apt package archives
+        if: github.repository == 'alphaXiv/OpenResearch'
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c
         with:
           key: ${{ github.repository }}-apt-linux-app-v1-${{ matrix.arch }}
@@ -377,7 +382,7 @@ jobs:
     name: windows
     needs: changes
     if: needs.changes.outputs.windows == 'true'
-    runs-on: blacksmith-8vcpu-windows-2025
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-8vcpu-windows-2025' || 'windows-2025' }}
     defaults:
       run:
         shell: pwsh
@@ -434,7 +439,7 @@ jobs:
     name: CI passed
     if: ${{ always() && !(github.event_name == 'push' && cancelled()) }}
     needs: [changes, workflow-lint, frontend, harness, typescript-lint, rust-lint, e2e, linux-app, windows]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - *ci-checkout
       - name: Verify all selected checks passed
@@ -450,7 +455,7 @@ jobs:
   version-guard:
     name: version sanity
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ github.repository == 'alphaXiv/OpenResearch' && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
