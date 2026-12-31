@@ -17,12 +17,13 @@ const plan = (method = 'sft', maxRuns = 2) => ({
 })
 const candidate = (method = 'sft', seed = 1) => ({ method, seed, changes: { learningRate: 0.002 } })
 
-test('one worker compares constrained runs and selected results support multi-gym branching and backtracking', async ({ page, project, agent, orx }) => {
+test('one worker compares constrained runs and selected results support multi-gym branching and backtracking', async ({ page, project, agent, orx, runs: execution }) => {
   test.setTimeout(150_000)
   const experimentPlan = path.join(orx.root, 'experiment.json')
+  const gate = execution.script([{ hold: 'candidate' }])
   writeFileSync(experimentPlan, JSON.stringify(plan()))
   agent.script('Coordinate this study. Keep orchard-note private.', [
-    { run: `orx create-experiment ${project.id} --title Baseline --baseline --post-training-plan ${experimentPlan} --run-command 'cat lineage.txt; printf "%s\\n" "$ORX_POSTTRAIN_INPUT" "$ORX_POSTTRAIN_RUN" "$ORX_POSTTRAIN_CONFIG"'` },
+    { run: `orx create-experiment ${project.id} --title Baseline --baseline --post-training-plan ${experimentPlan} --run-command '${gate}; cat lineage.txt; printf "%s\\n" "$ORX_POSTTRAIN_INPUT" "$ORX_POSTTRAIN_RUN" "$ORX_POSTTRAIN_CONFIG"'` },
     { say: 'Study ready.' },
   ])
   await project.open(page)
@@ -56,13 +57,16 @@ test('one worker compares constrained runs and selected results support multi-gy
       `printf '${title.toLowerCase()}\\n' >> lineage.txt`,
       `git add lineage.txt && git commit -qm 'Implement ${title}'`,
       `orx exp run ${current.id} --backend local --run-plan ${runPlan}`,
-      `orx exp wait ${current.id}`,
     ]
     agent.script(`Start ${title}.`, [{ delegate: { title, task, experimentId: current.id } }])
-    agent.script(task, [{ run: commands.join('\n') }])
+    agent.script(task, [{ run: commands.join('\n') }, { say: `${title} submitted.` }])
+    agent.script(`${title} submitted.`, [{ say: `${title} submission received.` }])
     agent.script('finished with status **done**', [{ say: `${title} candidate measured.` }])
     agent.script(`${title} candidate measured.`, [{ say: `${title} evidence received.` }])
     await send(page, `Start ${title}.`)
+    await expect(page.getByText(`${title} submission received.`, { exact: true })).toBeVisible({ timeout: 30_000 })
+    await execution.reached('candidate')
+    execution.release('candidate')
     await expect(page.getByText(`${title} evidence received.`, { exact: true })).toBeVisible({ timeout: 30_000 })
     const record = await status(current.id)
     const worker = present(record.workerChatId, 'assigned worker')
@@ -99,10 +103,14 @@ test('one worker compares constrained runs and selected results support multi-gy
       }
       const secondPlan = path.join(orx.root, 'second.json')
       writeFileSync(secondPlan, JSON.stringify(candidate('sft', 2)))
-      agent.script('Try the second SFT candidate.', [{ run: `set -e\nprintf 'second-candidate\\n' >> lineage.txt\ngit add lineage.txt && git commit -qm 'Second candidate'\norx exp run ${current.id} --backend local --run-plan ${secondPlan}\norx exp wait ${current.id}` }])
+      agent.script('Try the second SFT candidate.', [{ run: `set -e\nprintf 'second-candidate\\n' >> lineage.txt\ngit add lineage.txt && git commit -qm 'Second candidate'\norx exp run ${current.id} --backend local --run-plan ${secondPlan}` }, { say: 'Second candidate submitted.' }])
+      agent.script('Second candidate submitted.', [{ say: 'Second submission received.' }])
       agent.script('finished with status **done**', [{ say: 'First candidate is preferable.' }])
       agent.script('First candidate is preferable.', [{ say: 'Comparison received.' }])
       await orx.call('chats.send', { id: worker }, { text: 'Try the second SFT candidate.' })
+      await expect(page.getByText('Second submission received.', { exact: true })).toBeVisible({ timeout: 30_000 })
+      await execution.reached('candidate')
+      execution.release('candidate')
       await expect(page.getByText('Comparison received.', { exact: true })).toBeVisible({ timeout: 30_000 })
       expect(await runs(current.id)).toHaveLength(2)
       const overBudget = await page.request.post(`${orx.url}/api/runs`, { headers: headers(worker), data: { experimentId: current.id, backend: 'local', force: true, postTrainingRun: candidate() } })
@@ -140,24 +148,29 @@ test('one worker compares constrained runs and selected results support multi-gy
   expect(await closed.text()).toContain('already selected')
 })
 
-test('an orchestrator authorizes recovery of an unchanged run without consuming another candidate', async ({ page, project, agent, orx }) => {
+test('an orchestrator authorizes recovery of an unchanged run without consuming another candidate', async ({ page, project, agent, orx, runs: execution }) => {
   test.setTimeout(90_000)
   const ready = path.join(orx.root, 'ready')
+  const gate = execution.script([{ hold: 'attempt' }])
   agent.script('Prepare recovery.', [{ say: 'Owner ready.' }])
   await project.open(page)
   await send(page, 'Prepare recovery.')
   await expect(page.getByText('Owner ready.', { exact: true })).toBeVisible()
   const owner = present(/\/tasks\/([^/?#]+)/.exec(page.url())?.[1], 'orchestrator')
   const headers = (chat: string) => ({ origin: orx.url, 'x-orx-chat': chat })
-  const created = await page.request.post(`${orx.url}/api/projects/${project.id}/experiments`, { headers: headers(owner), data: { title: 'Recovery', baseline: true, runCommand: `test -f ${ready} && echo recovered`, postTraining: plan('sft', 1) } })
+  const created = await page.request.post(`${orx.url}/api/projects/${project.id}/experiments`, { headers: headers(owner), data: { title: 'Recovery', baseline: true, runCommand: `${gate}; test -f ${ready} && echo recovered`, postTraining: plan('sft', 1) } })
   const { experiment } = await output('experiments.create', created)
   const runPlan = path.join(orx.root, 'run.json')
   writeFileSync(runPlan, JSON.stringify(candidate()))
   agent.script('Start recovery experiment.', [{ delegate: { task: 'Execute the recovery candidate.', experimentId: experiment.id } }])
-  agent.script('Execute the recovery candidate.', [{ run: `orx exp run ${experiment.id} --backend local --run-plan ${runPlan}\norx exp wait ${experiment.id}` }])
+  agent.script('Execute the recovery candidate.', [{ run: `orx exp run ${experiment.id} --backend local --run-plan ${runPlan}` }, { say: 'Attempt submitted.' }])
+  agent.script('Attempt submitted.', [{ say: 'Attempt received.' }])
   agent.script('finished with status **failed**', [{ say: 'Execution failed; request recovery.' }])
   agent.script('Execution failed; request recovery.', [{ say: 'Failure received.' }])
   await send(page, 'Start recovery experiment.')
+  await expect(page.getByText('Attempt received.', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await execution.reached('attempt')
+  execution.release('attempt')
   await expect(page.getByText('Failure received.', { exact: true })).toBeVisible({ timeout: 30_000 })
   const record = present((await orx.call('experiments.status', { id: experiment.id }, {})).postTraining, 'record')
   const worker = present(record.workerChatId, 'worker')
@@ -171,10 +184,14 @@ test('an orchestrator authorizes recovery of an unchanged run without consuming 
   expect(changed.status()).toBe(400)
   expect(await changed.text()).toContain('same run plan and code commit')
   writeFileSync(ready, 'ready')
-  agent.script('Recover the unchanged candidate.', [{ run: `orx exp run ${experiment.id} --backend local --run-plan ${runPlan}\norx exp wait ${experiment.id}` }])
+  agent.script('Recover the unchanged candidate.', [{ run: `orx exp run ${experiment.id} --backend local --run-plan ${runPlan}` }, { say: 'Recovery submitted.' }])
+  agent.script('Recovery submitted.', [{ say: 'Recovery submission received.' }])
   agent.script('finished with status **done**', [{ say: 'Recovery completed.' }])
   agent.script('Recovery completed.', [{ say: 'Recovery accepted.' }])
   await orx.call('chats.send', { id: worker }, { text: 'Recover the unchanged candidate.' })
+  await expect(page.getByText('Recovery submission received.', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await execution.reached('attempt')
+  execution.release('attempt')
   await expect(page.getByText('Recovery accepted.', { exact: true })).toBeVisible({ timeout: 30_000 })
   const after = present((await orx.call('experiments.status', { id: experiment.id }, {})).postTraining, 'recovered record')
   expect(after.workerChatId).toBe(worker)
