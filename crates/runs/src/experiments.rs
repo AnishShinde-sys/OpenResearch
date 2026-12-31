@@ -229,6 +229,11 @@ fn move_experiment_locked(
     parent: Option<&str>,
 ) -> Result<LocalExperiment> {
     let tx = store.begin_immediate()?;
+    if crate::post_training::get(store, id)?.is_some() {
+        return Err(anyhow!(
+            "A post-training experiment's parent is fixed. Create a new child to branch or backtrack."
+        ));
+    }
     let selected = RunsDb(store)
         .get_local_experiment(id)?
         .ok_or_else(|| anyhow!("Experiment {id} not found."))?;
@@ -289,14 +294,19 @@ pub fn effective_run_command<'a>(
         .or_else(|| project_command.filter(|c| !c.trim().is_empty()))
 }
 
+pub struct ExperimentSpec {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub run_command: Option<String>,
+    pub chat_session_id: Option<String>,
+    pub post_training: Option<crate::post_training::Experiment>,
+}
+
 pub fn create_experiment(
     store: &Store,
     project: &LocalProject,
     parent: Option<&LocalExperiment>,
-    title: Option<String>,
-    description: Option<String>,
-    run_command: Option<String>,
-    chat_session_id: Option<String>,
+    spec: ExperimentSpec,
 ) -> Result<LocalExperiment> {
     RunsDb(store).with_run_artifacts_shared(|| {
         let project = ::projects::get_local_project(store, &project.id)?
@@ -309,15 +319,7 @@ pub fn create_experiment(
             ),
             None => None,
         };
-        create_experiment_locked(
-            store,
-            &project,
-            parent.as_ref(),
-            title,
-            description,
-            run_command,
-            chat_session_id,
-        )
+        create_experiment_locked(store, &project, parent.as_ref(), spec)
     })
 }
 
@@ -325,11 +327,15 @@ fn create_experiment_locked(
     store: &Store,
     project: &LocalProject,
     parent: Option<&LocalExperiment>,
-    title: Option<String>,
-    description: Option<String>,
-    run_command: Option<String>,
-    chat_session_id: Option<String>,
+    spec: ExperimentSpec,
 ) -> Result<LocalExperiment> {
+    let ExperimentSpec {
+        title,
+        description,
+        run_command,
+        chat_session_id,
+        post_training,
+    } = spec;
     if let Some(p) = parent {
         if p.project_id != project.id {
             return Err(anyhow!(
@@ -338,16 +344,18 @@ fn create_experiment_locked(
             ));
         }
     }
+    let tx = store.begin_immediate()?;
     let base = slugify(title.as_deref().unwrap_or("experiment"));
     let slug = unique_slug(store, project, &base)?;
 
     let repo = Path::new(&project.repo_path);
-    let fork_point = parent
+    let inherited = parent
         .map(|p| p.branch_name.as_str())
         .unwrap_or(&project.baseline_branch);
+    let fork_point = post_training.as_ref().map_or(inherited, |post_training| {
+        post_training.base_commit.as_str()
+    });
     let branch_name = format!("orx/{slug}");
-    Repo::open(repo).create_branch(fork_point, &branch_name)?;
-
     let run_command = run_command
         .filter(|c| !c.trim().is_empty())
         .or_else(|| {
@@ -357,6 +365,12 @@ fn create_experiment_locked(
         })
         .or_else(|| project.run_command.clone())
         .unwrap_or_default();
+    if post_training.is_some() && run_command.trim().is_empty() {
+        return Err(anyhow!(
+            "A post-training experiment needs a fixed run command before delegation."
+        ));
+    }
+    Repo::open(repo).create_branch(fork_point, &branch_name)?;
 
     let now = now_ms();
     let experiment = LocalExperiment {
@@ -374,7 +388,19 @@ fn create_experiment_locked(
         chat_session_id,
         archived: false,
     };
-    RunsDb(store).create_local_experiment(&experiment)?;
+    let saved = (|| {
+        RunsDb(store).create_local_experiment(&experiment)?;
+        if let Some(post_training) = post_training {
+            crate::post_training::insert(store, post_training, &experiment.id)?;
+        }
+        tx.commit()
+    })();
+    if let Err(error) = saved {
+        Repo::open(repo)
+            .delete_branch(&experiment.branch_name)
+            .map_err(|cleanup| anyhow!("{error}; could not remove the unused branch: {cleanup}"))?;
+        return Err(error);
+    }
     Ok(experiment)
 }
 

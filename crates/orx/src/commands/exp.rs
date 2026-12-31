@@ -21,6 +21,40 @@ pub async fn run(args: crate::ExpArgs) -> Result<()> {
         _ => "descendants",
     };
     match args.command {
+        ExpCommand::Select {
+            exp_id,
+            checkpoint_id,
+            run,
+        } => {
+            invoke::<runs::commands::post_training::SelectExperimentRun>(
+                &ExperimentPath { id: exp_id },
+                &runs::commands::post_training::SelectRequest {
+                    run_id: run,
+                    checkpoint_id,
+                },
+            )
+            .await?;
+            println!("Experiment result selected.");
+            Ok(())
+        }
+        ExpCommand::Retry {
+            exp_id,
+            run,
+            reason,
+        } => {
+            invoke::<runs::commands::post_training::RetryExperimentRun>(
+                &ExperimentPath { id: exp_id },
+                &runs::commands::post_training::RetryRequest {
+                    run_id: run,
+                    reason,
+                },
+            )
+            .await?;
+            println!(
+                "Recovery authorized. Send the existing worker back to its unchanged candidate."
+            );
+            Ok(())
+        }
         ExpCommand::Run(run) if run.estimate => crate::commands::exp_estimate::run(*run).await,
         ExpCommand::Run(run) => launch(*run).await,
         ExpCommand::View { command } => view(command).await,
@@ -263,6 +297,7 @@ async fn status(exp_id: &str, scheduler: bool, run_id: Option<&str>, json: bool)
             .map(|flag| json!({"id": flag["id"], "state": flag["state"], "text": flag["text"]}))
             .collect();
         let status = json!({
+            "postTraining": status.post_training,
             "experimentId": exp.id,
             "runId": selected.map(|run| &run.id),
             "status": selected.map(|run| &run.status),

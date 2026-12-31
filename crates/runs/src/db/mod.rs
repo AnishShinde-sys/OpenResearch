@@ -8,7 +8,7 @@ mod notices;
 mod research;
 mod rows;
 mod runs;
-mod schema;
+pub(crate) mod schema;
 mod tables;
 mod watch;
 

@@ -169,6 +169,10 @@ tool!(
 )]
 pub struct DelegateArgs {
     #[schemars(
+        description = "Post-training experiment to execute. Its orchestrator assigns one fresh worker with an isolated worktree; repeated calls return the same worker."
+    )]
+    experiment_id: Option<String>,
+    #[schemars(
         description = "A versioned model id from `models`, such as `deepseek-v4.1-flash`. Required, except with `review`, which takes none."
     )]
     model: Option<String>,
@@ -1727,29 +1731,61 @@ async fn propose_swarm(state: &Cx, caller: &StoredChatSession, args: &Value) -> 
 
 async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) -> Result<String> {
     let store = Store::open()?;
+    runs::post_training::require_orchestrator(&store, &caller.id)?;
+    let trial_experiment = match trimmed(&args.experiment_id) {
+        Some(id) => {
+            let experiment = runs::resolve::resolve_experiment(&store, id)?;
+            runs::post_training::owned(&store, &experiment.id, Some(&caller.id))?;
+            if experiment.project_id != caller.project_id {
+                bail!("The experiment must belong to this chat's project.");
+            }
+            if args.notify == Some(false)
+                || args.can_delegate == Some(true)
+                || args.review == Some(true)
+                || trimmed(&args.worktree).is_some_and(|value| value != "own")
+            {
+                bail!("An experiment worker needs its own worktree, completion notification, and no nested delegation or reviewer mode.");
+            }
+            Some(experiment)
+        }
+        None => None,
+    };
     let delegation = store.delegation(&caller.id)?;
     if !delegation.may_delegate {
         bail!("This chat cannot start delegates: the chat that delegated to it did not allow nesting. Do the work yourself, or `send` the chat that delegated to you.");
     }
-    let request = trimmed(&args.client_request_id);
+    let trial_request = trial_experiment
+        .as_ref()
+        .map(|experiment| format!("post-training:{}", experiment.id));
+    let request = trial_request
+        .as_deref()
+        .or_else(|| trimmed(&args.client_request_id));
     let id = delegation::started_chat_id(caller, request);
     if request.is_some() && turns::Turns::latest_turn(&store, &id)?.is_some() {
+        if let Some(experiment) = &trial_experiment {
+            let record = runs::post_training::owned(&store, &experiment.id, Some(&caller.id))?;
+            if record.worker_chat_id.as_deref() != Some(id.as_str()) {
+                bail!("The worker request key belongs to an existing chat. This experiment requires a fresh worker.");
+            }
+        }
         return Ok(format!(
             "Already started chat `{id}` for this clientRequestId."
         ));
     }
     let notify = args.notify.unwrap_or(true);
-    let may_delegate = match args.can_delegate {
-        Some(allowed) => allowed,
-        None => account::ui_state(&store)?.nested_delegation,
-    };
-    let own_worktree = match trimmed(&args.worktree) {
-        None | Some("shared") => false,
-        Some("own") => true,
-        Some(other) => bail!("`worktree` is `shared` or `own`, not `{other}`."),
-    };
+    let may_delegate = trial_experiment.is_none()
+        && match args.can_delegate {
+            Some(allowed) => allowed,
+            None => account::ui_state(&store)?.nested_delegation,
+        };
+    let own_worktree = trial_experiment.is_some()
+        || match trimmed(&args.worktree) {
+            None | Some("shared") => false,
+            Some("own") => true,
+            Some(other) => bail!("`worktree` is `shared` or `own`, not `{other}`."),
+        };
     let written = required(&args.task, "task")?;
-    let task = delegation::delegate_task(
+    let mut task = delegation::delegate_task(
         &delegation::expand_refs(&store, written)?,
         &caller.id,
         notify.then_some((delegation.depth + 1, may_delegate)),
@@ -1827,6 +1863,20 @@ async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) ->
             return Err(error);
         }
     }
+    if let Some(experiment) = &trial_experiment {
+        let trial =
+            runs::post_training::assign_worker(&store, &experiment.id, &caller.id, &child.id)?;
+        let project = projects::get_local_project(&store, &caller.project_id)?
+            .ok_or_else(|| anyhow!("The experiment's project is missing."))?;
+        let directory = projects::git::worktrees_root(&project.id).join(&child.id);
+        projects::git::Repo::open(&project.repo_path)
+            .ensure_worktree_at(&directory, &experiment.branch_name)?;
+        system::git::run(
+            Some(&directory),
+            &["checkout", "--quiet", &experiment.branch_name],
+        )?;
+        task.push_str(&format!("\n\nPost-training assignment (fixed by your orchestrator):\n{}\n\nYour worktree is on the experiment branch. Run candidates within this experiment's method, allowed configuration changes and run limit using `orx exp run {} --run-plan FILE`. Every candidate starts from the fixed model input. Compare the evidence and recommend a result to your orchestrator; it selects the result, creates new experiments and authorizes recovery attempts.", serde_json::to_string_pretty(&trial)?, experiment.id));
+    }
     state.chat.emit_session(Some(child.clone())).await;
     let sent = state
         .chat
@@ -1860,7 +1910,7 @@ async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) ->
         });
     }
     if let Err(error) = sent {
-        if created {
+        if created && trial_experiment.is_none() {
             let _ = state.chat.delete_session(&child.id).await;
         }
         return Err(error);

@@ -202,6 +202,14 @@ impl Command for CreateRun {
         let api = cx.runs.clone();
         let experiment = crate::resolve::resolve_experiment(&api.store(), &args.exp_id)?;
         args.chat_session_id = chat;
+        crate::post_training::check_launch(
+            &api.store(),
+            &experiment.id,
+            args.chat_session_id.as_deref(),
+            args.post_training_run.as_ref(),
+            None,
+        )
+        .map_err(refused)?;
         let (id, backend, warnings) = (cx.wiring.launch)(experiment.clone(), args)
             .await
             .map_err(refused)?;
@@ -284,6 +292,7 @@ pub struct ExperimentStatus;
 #[serde(rename_all = "camelCase")]
 pub struct StatusView {
     pub experiment: store::LocalExperiment,
+    pub post_training: Option<crate::post_training::Experiment>,
     pub parent_branch: Option<String>,
     pub project_run_command: Option<String>,
     pub runs: Vec<ApiRun>,
@@ -362,6 +371,7 @@ impl Command for ExperimentStatus {
                 run.run = crate::run::Run::from_store(&store, row, api.cancel_error(&row.id))?;
             }
             Ok(StatusView {
+                post_training: crate::post_training::get(&store, &experiment.id)?,
                 experiment,
                 parent_branch,
                 project_run_command: project_command,

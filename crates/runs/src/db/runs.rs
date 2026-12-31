@@ -16,6 +16,7 @@ use system::error::{anyhow, Context, Result};
 use system::now_ms;
 
 pub struct SubmittingRun<'a> {
+    pub post_training_run: Option<&'a compute::backend::PostTrainingRunPlan>,
     pub id: &'a str,
     pub experiment_id: &'a str,
     pub project_id: &'a str,
@@ -436,6 +437,14 @@ impl RunsDb<'_> {
     }
 
     pub fn insert_submitting_run(self, run: SubmittingRun<'_>) -> Result<()> {
+        let tx = self.begin_immediate()?;
+        let post_training = crate::post_training::check_launch(
+            self.0,
+            run.experiment_id,
+            run.chat_session_id,
+            run.post_training_run,
+            run.commit_sha,
+        )?;
         diesel::insert_into(schema::runs::table)
             .values((
                 schema::runs::id.eq(run.id),
@@ -454,6 +463,13 @@ impl RunsDb<'_> {
                 schema::runs::telemetry_report.eq(run.telemetry_report),
             ))
             .execute(&mut *self.conn())?;
+        if let Some(record) = post_training {
+            let plan = run
+                .post_training_run
+                .ok_or_else(|| anyhow!("The run plan is missing."))?;
+            crate::post_training::record_run(self.0, record, run.id, plan.clone())?;
+        }
+        tx.commit()?;
         Ok(())
     }
 

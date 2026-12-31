@@ -390,6 +390,9 @@ pub struct CreateExperimentArgs {
     /// Run command for the node. Omit to inherit from the parent/project default.
     #[arg(long = "run-command")]
     pub run_command: Option<String>,
+    /// JSON file defining the goal, method, configuration and limits of a post-training experiment.
+    #[arg(long = "post-training-plan")]
+    pub post_training_plan: Option<std::path::PathBuf>,
 }
 
 #[derive(Args, Debug)]
@@ -500,6 +503,22 @@ pub struct ExpArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum ExpCommand {
+    /// Select this experiment's result after reviewing its worker's run evidence.
+    Select {
+        exp_id: String,
+        #[arg(long)]
+        checkpoint_id: Option<String>,
+        #[arg(long)]
+        run: String,
+    },
+    /// Authorize one recovery attempt of a failed run without changing its code or plan.
+    Retry {
+        exp_id: String,
+        #[arg(long)]
+        run: String,
+        #[arg(long)]
+        reason: String,
+    },
     /// Hide ancestors, the selected experiment, or descendants.
     /// A later no-parent create starts a new baseline if all roots are archived.
     #[command(group(clap::ArgGroup::new("archive_scope").required(true)))]
