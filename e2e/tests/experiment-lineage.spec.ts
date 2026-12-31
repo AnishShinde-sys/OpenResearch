@@ -4,24 +4,28 @@ import path from 'node:path'
 import { present } from '../src/shape.ts'
 import { chatState, expect, send, test } from '../src/test.ts'
 
-test('fresh workers branch from an earlier experiment and retain the abandoned branch and run evidence', async ({ page, project, agent, orx }) => {
+test('fresh workers branch from an earlier experiment and retain the abandoned branch and run evidence', async ({ page, project, agent, orx, runs: execution }) => {
   test.setTimeout(120_000)
+  const gate = execution.script([{ hold: 'run' }])
   agent.script('Start the baseline. Keep orchard-note in this chat.', [
     {
       run: [
         'set -e',
-        `id=$(orx create-experiment ${project.id} --title Baseline --run-command 'cat lineage.txt' | sed -n 's/^ *id: *//p')`,
+        `id=$(orx create-experiment ${project.id} --title Baseline --run-command '${gate}; cat lineage.txt' | sed -n 's/^ *id: *//p')`,
         'git checkout -q orx/baseline',
         "printf 'baseline\\n' > lineage.txt",
         "git add lineage.txt && git commit -qm 'Record baseline'",
         'orx exp run "$id" --backend local',
-        'orx exp wait "$id"',
       ].join('\n'),
     },
+    { say: 'Baseline submitted.' },
   ])
   agent.script('finished with status **done**', [{ say: 'Baseline recorded.' }])
   await project.open(page)
   await send(page, 'Start the baseline. Keep orchard-note in this chat.')
+  await expect(page.getByText('Baseline submitted.', { exact: true })).toBeVisible()
+  await execution.reached('run')
+  execution.release('run')
   await expect(page.getByText('Baseline recorded.', { exact: true })).toBeVisible({ timeout: 30_000 })
 
   const experiment = async (title: string) => present((await orx.call('experiments.list', { id: project.id })).experiments.find((item) => item.title === title), title)
@@ -43,13 +47,17 @@ test('fresh workers branch from an earlier experiment and retain the abandoned b
           `printf '${title}\\n' > worker-private.txt`,
           `git add lineage.txt && git commit -qm 'Record ${title}'`,
           'orx exp run "$id" --backend local',
-          'orx exp wait "$id"',
         ].join('\n'),
       },
+      { say: `${title} submitted.` },
     ])
+    agent.script(`${title} submitted.`, [{ say: `${title} submission received.` }])
     agent.script('finished with status **done**', [{ say: `${title} evidence recorded.` }])
     agent.script(`${title} evidence recorded.`, [{ say: `${title} acknowledged.` }])
     await send(page, `Start ${title}.`)
+    await expect(page.getByText(`${title} submission received.`, { exact: true })).toBeVisible({ timeout: 30_000 })
+    await execution.reached('run')
+    execution.release('run')
     await expect(page.getByText(`${title} acknowledged.`, { exact: true })).toBeVisible({ timeout: 30_000 })
     const child = await experiment(title)
     expect(child.parentExperimentId).toBe(parent.id)
