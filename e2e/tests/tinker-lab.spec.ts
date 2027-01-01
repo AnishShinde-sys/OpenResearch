@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { chatState, expect, send, test } from '../src/test.ts'
 import { present } from '../src/shape.ts'
 
@@ -10,7 +10,7 @@ test('the lab keeps checkpoints and failed branches, and branches from the saved
   agent.script('Start the training lab.', [
     { run: [
       'set -e',
-      "grep -q '<continuation_and_completion>' .openresearch/agent/autoresearch-local.md",
+      "grep -q '^## Completion and continuation$' .openresearch/agent/autoresearch-local.md",
       "grep -q '\"lab\":null' .openresearch/agent/autoresearch-local.md",
       'orx lab init --base-model fixture/model --goal "Improve accuracy" --evaluation "Use the fixed validation set"',
       'id=$(orx create-experiment --baseline --title SFT --run-command "sh train.sh" | sed -n "s/^ *id: *//p")',
@@ -100,6 +100,10 @@ test('the lab orchestrator continues without a separate reviewer and obeys Stop'
   await send(page, 'Start continuous training.')
   await agent.reached('lab-review')
   await expect(page.getByText('I am comparing the checkpoints.', { exact: true })).toBeVisible()
+  const delivered = readFileSync(orx.agentLog, 'utf8')
+  expect(delivered).toContain('Apply the research loop, evaluation rules and completion criteria in your instructions to choose the next action.')
+  expect(delivered).toContain('Continue useful work within the authorized scope and budget.')
+  expect(delivered).not.toContain('Select the best with `orx lab select`, then use `orx lab branch`')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   agent.release('lab-review')
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible()

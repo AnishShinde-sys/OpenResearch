@@ -115,6 +115,9 @@ impl ChatsDb<'_> {
 
     pub fn pause_chat(self, session_id: &str) -> Result<()> {
         self.change_research(session_id, "user_paused", || {
+            if self.research_is_on(session_id)? {
+                self.close_research_progress(session_id, "Stopped by the researcher.")?;
+            }
             diesel::update(chat_sessions::table.filter(chat_sessions::id.eq(session_id)))
                 .set(chat_sessions::paused_at.eq(now_ms()))
                 .execute(&mut *self.conn())?;

@@ -1005,17 +1005,34 @@ pub struct ResearchArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum ResearchCommand {
-    /// Keep this chat working toward an open-ended goal: after each turn, orx asks it to have a
-    /// fresh reviewer check its progress and decide the next step. Run it again to change the goal.
+    /// Keep this chat working toward the authorized goal between messages.
     Start {
-        /// The goal, in at most 500 characters, such as "beat 1.47 val loss within 2e15 FLOPs".
+        /// The goal, in at most 500 characters.
         #[arg(allow_hyphen_values = true)]
         goal: String,
+        /// Authorized scope, spending and stopping limits. This records them; it is not a spending cap.
+        #[arg(long, default_value = "")]
+        limits: String,
     },
-    /// End the reviews, once the goal is met, the ideas are exhausted, or only the user can
-    /// unblock the work.
+    /// Read the saved goal, decision, evidence and limits before resuming work.
+    View,
+    /// Save the next decision or close the goal with evidence.
+    Update {
+        #[arg(long, value_parser = ["continue", "wait", "blocked", "complete"])]
+        state: String,
+        #[arg(long)]
+        summary: String,
+        /// The next action, or the decision to make when pending results arrive.
+        #[arg(long, default_value = "")]
+        next: String,
+        /// A report path or run reference. Repeat for multiple references.
+        #[arg(long)]
+        evidence: Vec<String>,
+        #[arg(long)]
+        limits: Option<String>,
+    },
+    /// Stop the loop and preserve why it ended. This does not claim the goal succeeded.
     Stop {
-        /// Why the work ends here, such as "beat the target" or "needs more seeds".
         #[arg(allow_hyphen_values = true)]
         why: String,
     },

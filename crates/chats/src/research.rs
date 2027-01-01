@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 use turns::Reserve;
 
 use super::ORX_MESSAGE_PREFIX;
-use crate::db::{ChatResearch, ChatStore, ChatsDb};
+use crate::db::{ChatResearch, ChatStore, ChatsDb, ResearchProgress, ResearchStatus};
 use crate::swarm::with_delegates;
 use crate::{Chats, TurnSubmission};
 
@@ -116,6 +116,26 @@ impl Waiting {
     }
 }
 
+pub(crate) async fn has_pending_work(chat: &Arc<Chats>, id: &str) -> Result<bool> {
+    let waiting = Waiting::now(chat).await?;
+    let store = Store::open()?;
+    let undelivered = runs::Runs::chats_with_unstarted_notices(&store)?;
+    let family = with_delegates(&store, [id.to_owned()])?;
+    let sides = ChatsDb(&store).side_chats_of(id)?;
+    Ok(family.iter().chain(&sides).any(|member| {
+        (member != id && waiting.busy.contains(member))
+            || waiting.running.contains(member)
+            || undelivered.contains(member)
+            || waiting.news.contains(member)
+    }))
+}
+
+pub(crate) fn context(store: &Store, id: &str) -> Result<String> {
+    let view = ChatsDb(store).research_view(id)?;
+    let enabled = account::ui_state(store)?.keep_researching;
+    Ok(format!("\n\n## Saved research goal\n\nContinuous research setting: {enabled}. This local record is the last saved decision, not proof that a result is correct. Refresh with `orx research view` and check live runs and worker reports before acting. An inactive goal does not authorize restarting without a current research request.\n\n```json\n{}\n```\n", serde_json::to_string_pretty(&view)?))
+}
+
 fn review_due(research: &ChatResearch, waiting: &Waiting, now: i64) -> Result<bool> {
     let store = Store::open()?;
     let id = research.session_id.as_str();
@@ -167,7 +187,10 @@ fn review_due(research: &ChatResearch, waiting: &Waiting, now: i64) -> Result<bo
         }
         _ => false,
     };
-    if quiet
+    if (quiet
+        || ChatsDb(&store)
+            .research_progress(id)?
+            .is_some_and(|progress| progress.status == ResearchStatus::Wait))
         && family
             .iter()
             .chain(&side_chats)
@@ -182,6 +205,49 @@ fn review_due(research: &ChatResearch, waiting: &Waiting, now: i64) -> Result<bo
     };
     let since = woke_at.map_or(ended_at, |woke_at| woke_at.max(ended_at));
     Ok(now >= since.saturating_add(millis(wait)))
+}
+
+fn prepare_review(research: &ChatResearch, now: i64) -> Result<Option<(String, u32)>> {
+    let id = research.session_id.as_str();
+    let store = Store::open()?;
+    let tx = store.begin_immediate()?;
+    let db = ChatsDb(&store);
+    if !account::ui_state(&store)?.keep_researching || !db.research_is_on(id)? {
+        tx.commit()?;
+        return Ok(None);
+    }
+    let mut progress = db
+        .research_progress(id)?
+        .unwrap_or_else(|| ResearchProgress::started(String::new(), now));
+    let family = with_delegates(&store, [id.to_owned()])?;
+    let stale = research
+        .woke_at
+        .is_some_and(|wake| wake >= progress.updated_at);
+    let new_results = if let Some(wake) = research.woke_at {
+        runs::chats_launched_run_since(&store, &family, wake)?
+            || runs::chats_got_result_since(&store, &family, wake)?
+    } else {
+        false
+    };
+    if stale && !new_results {
+        if progress.recovery_reviews >= 3 {
+            db.end_chat_research(id, "Recovery paused after three reviews without a new saved decision or run result. Send a new research instruction to resume.")?;
+            progress.status = ResearchStatus::Blocked;
+            progress.summary = "Recovery paused after three reviews without a new saved decision or run result. Send a new research instruction to resume.".into();
+            progress.updated_at = now;
+            db.save_research_progress(id, &progress)?;
+            tx.commit()?;
+            return Ok(None);
+        }
+        progress.recovery_reviews += 1;
+    } else {
+        progress.recovery_reviews = 0;
+    }
+    db.save_research_progress(id, &progress)?;
+    db.record_chat_research_wake(id, now)?;
+    let saved_context = context(&store, id)?;
+    tx.commit()?;
+    Ok(Some((saved_context, progress.recovery_reviews)))
 }
 
 async fn consider(chat: &Arc<Chats>, research: &ChatResearch, waiting: &Waiting) -> Result<bool> {
@@ -209,6 +275,12 @@ async fn consider(chat: &Arc<Chats>, research: &ChatResearch, waiting: &Waiting)
         guard.release().await;
         return Ok(false);
     };
+    let Some((saved_context, recovery)) = prepare_review(&research, now)? else {
+        guard.release().await;
+        let session = Store::open()?.get_chat_session(id)?;
+        chat.emit_session(session).await;
+        return Ok(true);
+    };
     let goal = research.goal.as_deref().unwrap_or("the user's goal");
     let lab = {
         let store = Store::open()?;
@@ -219,7 +291,7 @@ async fn consider(chat: &Arc<Chats>, research: &ChatResearch, waiting: &Waiting)
             .flatten()
     };
     let review = if lab.is_some() {
-        "Read `orx lab view` and your workers' reports. Compare checkpoints against the saved evaluation. Select the best with `orx lab select`, then use `orx lab branch` to continue from it or any earlier checkpoint. Keep unsuccessful branches visible. You are the reviewer; do not launch an extra review agent."
+        "Read `orx lab view`, the current plan, your workers' reports and the actual run results. Apply the research loop, evaluation rules and completion criteria in your instructions to choose the next action. You are the reviewer; do not launch an extra review agent."
     } else {
         "Use `delegate` with `review: true` and no `model`, `route` or `effort` to start a fresh reviewer with the brief from `orx skill experiment-runs/review`, then end your turn; its answer arrives here. If you can't delegate, review it yourself."
     };
@@ -230,7 +302,7 @@ async fn consider(chat: &Arc<Chats>, research: &ChatResearch, waiting: &Waiting)
                 format!(
                     "{ORX_MESSAGE_PREFIX}**Review your progress.** Continuous research is on for this chat. Goal: {goal}\n\n\
                      {review}\n\n\
-                     After reviewing the results, decide. If there is a step worth taking, take it now, without relaunching anything still running. If the runs in flight already are that step, end your turn and wait for them. If the goal is met, nothing left is worth its compute, or only the user can unblock you, run `orx research stop \"<why>\"` and end with what you found; until you do, orx keeps asking."
+                     Continue useful work within the authorized scope and budget. Do not relaunch work already in flight. Before yielding, use `orx research update` to save continue, wait, blocked or complete with the next decision and evidence. A negative result is progress; repeating a plan is not. Recovery reviews without new saved progress: {recovery}/3.\n{saved_context}"
                 ),
                 OrxDisplay {
                     text: "Reviewed its progress".to_string(),
@@ -250,14 +322,6 @@ async fn consider(chat: &Arc<Chats>, research: &ChatResearch, waiting: &Waiting)
             chat: id,
         });
     }
-    if let Err(error) = sent {
-        if let Err(record) =
-            Store::open().and_then(|store| ChatsDb(&store).record_chat_research_wake(id, now))
-        {
-            eprintln!("orx up: research: chat {id}: failed wake not recorded: {record:#}");
-        }
-        return Err(error);
-    }
-    ChatsDb(&Store::open()?).record_chat_research_wake(id, now)?;
+    sent?;
     Ok(true)
 }

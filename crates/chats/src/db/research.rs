@@ -167,15 +167,19 @@ impl ChatsDb<'_> {
     }
 
     pub fn end_chat_research(self, session_id: &str, reason: &str) -> Result<bool> {
-        self.change_research(session_id, reason, || {
-            Ok(diesel::update(
+        self.change_research(session_id, "ended", || {
+            let changed = diesel::update(
                 c::table
                     .filter(c::id.eq(session_id))
                     .filter(c::research_from.is_not_null()),
             )
             .set(c::research_from.eq(None::<i64>))
             .execute(&mut *self.conn())?
-                > 0)
+                > 0;
+            if changed {
+                self.close_research_progress(session_id, reason)?;
+            }
+            Ok(changed)
         })
     }
 
@@ -186,7 +190,7 @@ impl ChatsDb<'_> {
             .select(c::id)
             .load::<String>(&mut *self.conn())?;
         for id in &ids {
-            self.end_chat_research(id, "setting_off")?;
+            self.end_chat_research(id, "Continuous research was turned off in Settings.")?;
         }
         tx.commit()?;
         Ok(ids)
@@ -194,6 +198,9 @@ impl ChatsDb<'_> {
 
     pub fn stop_chat_research(self, session_id: &str, now: i64) -> Result<()> {
         self.change_research(session_id, "user_stopped", || {
+            if self.research_view(session_id)?.goal.is_some() {
+                self.close_research_progress(session_id, "Stopped by the researcher.")?;
+            }
             diesel::update(c::table.filter(c::id.eq(session_id)))
                 .set(c::research_stopped_at.eq(now))
                 .execute(&mut *self.conn())?;

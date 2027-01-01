@@ -156,4 +156,7 @@ pub struct ChatSessionView {
     #[serde(default)]
     #[schemars(schema_with = "nullable::<bool>")]
     pub researching: Option<bool>,
+    #[serde(default)]
+    #[schemars(schema_with = "nullable::<crate::db::ResearchView>")]
+    pub research: Option<Box<crate::db::ResearchView>>,
 }
