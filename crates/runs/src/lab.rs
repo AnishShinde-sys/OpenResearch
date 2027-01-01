@@ -107,6 +107,26 @@ pub fn view(store: &Store, project: &str) -> Result<TinkerLabView> {
     })
 }
 
+pub fn require_experiment_worker(
+    store: &Store,
+    experiment: &LocalExperiment,
+    session: Option<&str>,
+) -> Result<()> {
+    let Some(session) = session else {
+        return Ok(());
+    };
+    if get(store, &experiment.project_id)?
+        .is_some_and(|lab| lab.session_id.as_deref() == Some(session))
+        && diesel::select(diesel::dsl::exists(
+            tinker_branches::table.find(&experiment.id),
+        ))
+        .get_result::<bool>(&mut *store.conn())?
+    {
+        bail!("Delegate this checkpoint experiment to a worker with its own worktree. The orchestrator compares and selects checkpoints; workers launch checkpoint-derived experiments.");
+    }
+    Ok(())
+}
+
 pub fn setup(store: &Store, lab: &TinkerLab) -> Result<()> {
     for (name, value) in [
         ("base model", &lab.base_model),
@@ -284,9 +304,6 @@ pub fn branch(
 
 pub fn context(store: &Store, project: &str) -> Result<String> {
     let state = view(store, project)?;
-    if state.lab.is_none() {
-        return Ok(String::new());
-    }
     Ok(format!(
         "\n\n## Tinker post-training lab\n\n{}\n\nCurrent lab state:\n{}",
         include_str!("../../../shipped-prompts/TINKER_LAB.md"),

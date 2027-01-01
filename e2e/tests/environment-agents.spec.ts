@@ -59,6 +59,42 @@ const FAKE_OPENCODE = [
   'process.stdin.on("end", () => process.exit(0))',
 ].join('\n')
 
+test('saved credentials survive shell startup in new orchestrators and workers', async ({ page, agent, launchOrx }) => {
+  const orx = await launchOrx({
+    seed: (root) => {
+      for (const file of ['.zshenv', '.zprofile', '.zshrc', '.zlogin']) {
+        writeFileSync(path.join(root, 'home', file), 'export TINKER_API_KEY=stale-shell-value\n')
+      }
+    },
+  })
+  await orx.onboard()
+  await orx.api('/api/settings/env', { key: 'TINKER_API_KEY', value: 'saved-fixture-value' })
+  const project = await orx.createProject('saved-shell-credentials')
+  const check = (title: string) => [
+    'set -e',
+    `zsh -c 'test "$TINKER_API_KEY" = saved-fixture-value'`,
+    `zsh -lic 'test "$TINKER_API_KEY" = saved-fixture-value'`,
+    `bash -c 'test "$TINKER_API_KEY" = saved-fixture-value'`,
+    `orx create-experiment --title "${title}"`,
+  ].join('\n')
+  agent.script('Check saved credentials.', [
+    { run: check('Orchestrator credentials verified') },
+    { delegate: [{ title: 'Credential worker', task: 'Check worker credentials.', worktree: 'own' }] },
+    { say: 'Checking both environments.' },
+  ])
+  agent.script('Check worker credentials.', [
+    { run: check('Worker credentials verified') },
+    { say: 'Worker check finished.' },
+  ])
+  agent.script('Worker check finished.', [{ say: 'Worker report received.' }])
+  await project.open(page)
+  await send(page, 'Check saved credentials.')
+  await expect(page.getByText('Worker report received.', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await page.goto(`${page.url()}?pane=${encodeURIComponent(JSON.stringify({ kind: 'home', view: 'experiments' }))}`)
+  await expect(page.getByText('Orchestrator credentials verified', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Worker credentials verified', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
+})
+
 test('Environment API keys do not alter Claude Code auth or leak into Claude while other vars still reach commands', async ({ page, agent, launchOrx }) => {
   const orx = await launchOrx({ claude: true })
   await orx.onboard('', { harness: 'claude-code' })

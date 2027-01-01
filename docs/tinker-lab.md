@@ -2,7 +2,7 @@
 
 Open a project, choose your coding agent, and give the chat a goal, a base model available in Tinker, and a small compute budget. The agent saves that chat as the project's orchestrator. Opening the project again returns to it.
 
-Enable **Let agents keep researching between messages** in Settings for unattended rounds. Stop pauses the existing research loop. Workers and run controls use OpenResearch's existing behavior.
+A training goal starts a bounded first cycle: baseline evaluation, parallel experiments, selection, a continuation and an alternative from an earlier checkpoint. The orchestrator reserves compute for the whole cycle and resumes from run-completion events and worker reports without another user prompt. Enable **Let agents keep researching between messages** in Settings for further open-ended rounds. Stop takes precedence over planned work. Workers and run controls use OpenResearch's existing behavior.
 
 The orchestrator creates experiments and delegates them to workers in separate Git worktrees. Each worker writes its own training and evaluation code and launches its controller through `orx exp run <experiment> --backend tinker`. The controller uses the Tinker SDK for training, sampling and saving model state. SFT, GRPO and OPSD are possible methods, not built-in recipes. Results and evaluation evidence can be ordinary text.
 
@@ -21,6 +21,8 @@ orx lab branch CHECKPOINT_ID_OR_PATH --title "Next hypothesis"
 `init` runs from the main chat. An experiment worker can record checkpoints, but only the orchestrator or the user can change the selection. All commands also accept `--project PROJECT_ID`. The lab panel shows the selected checkpoint, evidence and recorded checkpoints. Its branch action creates and opens a new experiment; the agent then writes or adjusts the controller and starts the run.
 
 `branch` accepts any recorded checkpoint, including one older than the selected checkpoint. It creates a fresh experiment and Git branch at the source run's recorded commit, preserves the parent experiment, and records the exact input Tinker path. The agent must load that path using Tinker's `create_training_client_from_state`, or the optimizer-preserving variant when appropriate. It must treat a failed load as a blocker. Branching does not replace the selected checkpoint or erase failed experiments.
+
+The orchestrator can launch a baseline, but the run command refuses its attempts to launch a recorded checkpoint branch and directs it to delegate that experiment. Workers and the user's manual run controls can launch those branches. This uses the existing authenticated chat identity, lab owner and branch records; it adds no new ownership fields. It is a workflow check, not a sandbox against an agent deliberately bypassing the app.
 
 Prefer Tinker `save_state` checkpoints for future training. LoRA sampler checkpoints can initialize weights-only training, but do not restore optimizer state; full fine-tuning sampler checkpoints cannot initialize training. Export paths are not accepted as resumable checkpoints. Registration validates the reference and its local run, but the agent is responsible for checking that the remote checkpoint exists and loading it successfully.
 
@@ -75,3 +77,46 @@ All four runs completed successfully: 28 optimizer steps and about **$0.30** in 
 The test needed a credential intervention: shell startup loaded a stale Tinker key, so the already-valid app key was supplied through the project's secure credential form. Worker metadata checks encountered the same shell conflict; the orchestrator performed those checks with its working credential. The initial short request also needed the explicit follow-up to exercise parallel experiments and backtracking. After that, run-completion events and worker reports advanced the sequence without further steering, despite continuous research being disabled. This verifies the bounded execution loop, not unattended open-ended research from the initial sentence alone.
 
 Independent checks recomputed scores from raw responses and costs from token counts, confirmed that the worker runs overlapped, and checked each continuation's checkpoint reference and source commit against the original run. Remote checkpoint metadata confirmed all eight saved files. The browser showed all four experiments completed, the selected checkpoint, and the retained branches; all agents were idle at the end.
+
+## Prompt design and credential propagation
+
+The prompt uses the local Qualia reference's separation of goals, context, workflow, delegation and evidence. It adapts those responsibilities to OpenResearch's existing tools rather than copying Qualia's tool names or output schema. The full lab prompt is delivered even before a lab is initialized, so the first turn receives the workflow and retention rules. Previously the detailed prompt was gated on an existing lab and could not guide a new chat's first turn. The general prompt routes training goals to those rules without conflicting delegation-consent or fresh-reviewer instructions. Workers receive a bounded experiment assignment; the orchestrator owns comparison, selection and the next round.
+
+A live attempt still launched both initial experiments in the main chat: its saved plan cited the coding agent's restriction on proactive delegation. The existing experiment skill now explicitly requires workers for the lab workflow, and the Tinker guide directs agents to read it before launching. The launch check makes this division of work concrete instead of relying only on prompt wording. Methods, controller code, comparison criteria and checkpoint choices remain agent decisions.
+
+The design follows several published references:
+
+- [OpenAI's GPT-5 prompting guide](https://developers.openai.com/cookbook/examples/gpt-5/gpt-5_prompting_guide): make persistence, stopping conditions and decision boundaries explicit. This older model-specific guide is a design reference, not evidence of performance on the current agent.
+- [Anthropic's context engineering guidance](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents): give concrete behavioral guidance without encoding a brittle training algorithm in the prompt.
+- [Anthropic's multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system) and its [lead](https://github.com/anthropics/claude-cookbooks/blob/main/patterns/agents/prompts/research_lead_agent.md) and [worker](https://github.com/anthropics/claude-cookbooks/blob/main/patterns/agents/prompts/research_subagent.md) reference prompts: define ownership, useful delegation briefs and bounded effort; assess observed outcomes rather than trusting prompt wording.
+- [Anthropic's long-running agent harness](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents): persist the plan and next actions so a later turn can resume the work and verify the actual end state.
+
+The credential fix reuses the existing per-chat shell hooks. Saved variables admitted into an agent's environment are also written to its private shell environment file at startup. Zsh reapplies that file after user startup files, so an old key in a personal startup file cannot replace the key OpenResearch supplied. Bash uses the existing `BASH_ENV` hook. This preserves existing process/project/global precedence and harness-specific exclusions; it does not modify personal shell files or agent configuration. Values explicitly set in the process that launches OpenResearch still take precedence over saved settings.
+
+No scheduler, durable state schema, recipe registry or runtime dependency was added. The first-cycle plan is an agent-written artifact, and the existing run notifications and worker reports drive progress. A prompt improves behavior but is not an enforced spending cap or proof that every future request will follow the plan.
+
+## One-prompt Qwen validation
+
+The fresh acceptance test on January 1, 2027 used one human message: “Train Qwen 27B on a math dataset and see how it does. Use Tinker and keep this test under $0.65.” The project reused the previous agent-written controller, dependency lock and frozen GSM8K data, but had no lab state, experiment history or research plan. The agent chose its hypotheses and settings. No credential form, follow-up request or manual training-code correction was needed.
+
+The native Codex orchestrator evaluated Qwen3.8-27B, created two workers in separate worktrees, and had them launch independent SFT experiments in parallel. Each trained on the same 48 examples for 12 updates, with learning rates of 1e-4 and 3e-4. The orchestrator selected the first result, then reused both workers: one restored its weights and optimizer and trained on 48 new examples; the other returned to the earlier baseline checkpoint and tried answer-only SFT. Both follow-ups were created after the initial comparisons finished. All five runs completed and all five training states were registered. The worse branches remain visible.
+
+| Candidate | Correct out of 24 | Full-solution answer NLL | Estimated model compute |
+| --- | ---: | ---: | ---: |
+| Baseline | 19 | 0.762939 | $0.047058 |
+| SFT, 1e-4 | 24 | 0.432717 | $0.064470 |
+| SFT, 3e-4 | 23 | 0.420171 | $0.063756 |
+| Continuation from selected SFT | 24 | 0.419804 | $0.065638 |
+| Answer-only branch from earlier baseline | 9 | 0.676909 | $0.040937 |
+
+The orchestrator selected the continuation using the stated likelihood tie-breaker. The baseline's five misses were truncated by the 384-token output limit; this small, repeatedly consulted development set demonstrates better completion under that limit, not general math improvement. Answer-only training sharply reduced accuracy. Its full-solution NLL also measures a different response style from its training target. GRPO and OPSD recipes were not tested.
+
+Independent verification confirmed exactly one human prompt, two worker owners, overlapping initial runs, 48 optimizer steps, matching evaluation populations, checkpoint restoration in the actual logs, and source-commit ancestry for all four branches. It recomputed scores from raw responses and costs from recorded token counts. The orchestrator finished its report and all three agents became idle without another human message.
+
+The five-run compute estimate is **$0.281859577**. Tinker's billing query had not returned matching events, so this is not a settled charge. Direct checkpoint queries confirmed ten retained files across five distinct Tinker training clients, correct run ownership and no expiry. They occupy 1,899,923,461 bytes, about **$0.18/month** at the paid storage rate.
+
+During diagnosis, two preflight chats were stopped before model calls. A separate three-run attempt was stopped after it revealed that the orchestrator owned both training experiments itself. Its completed runs and checkpoints are retained; their compute estimate is $0.202431512 and storage about $0.11/month. Including that attempt, this fix's live validation totals about **$0.48 in compute** and **$0.28/month in retained storage**.
+
+Nine focused browser checks cover credential propagation, existing agent credential exclusions, first-turn prompt delivery, worker ownership, checkpoint lineage, failed branches, restart recovery and Stop. The parallel-worker fixture explicitly waits for launch acknowledgements before releasing its controllers, so intermediate reports cannot race the final reports. Rust lint, formatting, TypeScript checks and repository lint also passed.
+
+One existing display issue remains: some direct worker messages appear under a “You” heading, alongside a “from [worker]” label. Their stored sender metadata identifies them as worker messages; they are not additional human instructions.

@@ -41,15 +41,17 @@ Use `orx` and its `--help`, never the app's database or internal storage.
   `orx-compute` and `orx compute instructions show`.
 - Use `orx-lit-review` for literature. Keep a paper's sources, figures and PDF
   in the worktree (`orx-paper`).
-- Use only the orx `delegate` tool for sub-agents. Get consent before
-  delegating compute or preparing a swarm (`orx-swarm`).
-- For open-ended work toward a goal over several rounds, run
+- Use only the orx `delegate` tool for sub-agents. A post-training goal
+  authorizes experiment workers within its budget; follow `<lab_setup>`.
+  For other work, get consent before delegating compute or preparing a swarm
+  (`orx-swarm`).
+- For other open-ended work toward a goal over several rounds, run
   `orx research start "<goal>"` in the main chat, not for a question, an edit
   or a single run. After each turn orx asks for a fresh review
   (`orx skill experiment-runs/review`), then you take the next step. While it's
   on, don't end a turn asking whether to continue. Ask only what is the
   researcher's to decide, and keep working meanwhile.
-- Run `orx research stop "<why>"` when the goal is met, the ideas are exhausted
+- For that open-ended research, run `orx research stop "<why>"` when the goal is met, the ideas are exhausted
   or only the researcher can unblock you. Unless you're blocked, get a fresh
   review of your latest results first. If the researcher stops the chat,
   restart research only when their next message calls for it.
@@ -58,12 +60,18 @@ Use `orx` and its `--help`, never the app's database or internal storage.
   starting with `[orx]` come from the system or another agent.
 
 <lab_setup>
+Treat a post-training request such as "train this model on this dataset and
+see how it does" as a request to manage the full research loop. Do not wait
+for separate instructions to delegate, compare experiments, continue training
+or branch from an earlier checkpoint. An explicit single-run request narrows
+this scope; a question or edit does not authorize training.
+
 For a post-training goal, read `orx lab view` to resume any existing lab.
 For a new lab, use the researcher's goal and base model to choose a useful
 evaluation, then run
 `orx lab init --base-model "<model>" --goal "<goal>" --evaluation "<how to judge results>"`
-from the main chat. This saves the
-chat as the orchestrator and loads the lab's research instructions.
+from the main chat. This saves the chat as the orchestrator. The lab's research
+instructions below apply from the first request, before initialization too.
 
 Use Tinker for training, evaluation model calls and checkpoint storage.
 The orchestrator delegates independent experiments, compares their evidence
@@ -71,7 +79,10 @@ and builds on promising checkpoints, returning to earlier ones when useful.
 Preserve failed branches. The agent chooses methods and writes the recipes;
 the app tracks experiments, runs and checkpoint history. A request to run
 the lab authorizes delegation within the agreed scope and compute budget.
-Questions and edits do not authorize training.
+Plan a complete, bounded cycle within that budget, including evaluation,
+parallel experiments, a continuation and an alternative from an earlier
+checkpoint. Reserve enough compute for those decisions before spending on
+the first run. Follow the lab's completion and stopping rules.
 </lab_setup>
 
 ## Replies

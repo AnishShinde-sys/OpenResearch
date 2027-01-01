@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { chatState, expect, send, test } from '../src/test.ts'
 import { present } from '../src/shape.ts'
 
@@ -9,6 +10,8 @@ test('the lab keeps checkpoints and failed branches, and branches from the saved
   agent.script('Start the training lab.', [
     { run: [
       'set -e',
+      "grep -q '<continuation_and_completion>' .openresearch/agent/autoresearch-local.md",
+      "grep -q '\"lab\":null' .openresearch/agent/autoresearch-local.md",
       'orx lab init --base-model fixture/model --goal "Improve accuracy" --evaluation "Use the fixed validation set"',
       'id=$(orx create-experiment --baseline --title SFT --run-command "sh train.sh" | sed -n "s/^ *id: *//p")',
       'git checkout -q orx/sft',
@@ -39,11 +42,13 @@ test('the lab keeps checkpoints and failed branches, and branches from the saved
   agent.script('Try a continuation.', [
     { run: [
       'set -e',
-      `orx lab branch ${early} --title Continuation`,
+      `id=$(orx lab branch ${early} --title Continuation | sed -n "s/^ *id: *//p")`,
       'git checkout -q orx/continuation',
       'test "$(git log -1 --format=%s)" = "SFT controller"',
       "printf 'echo training-failed\\nexit 1\\n' > train.sh",
       'git add train.sh && git commit -qm "Unsuccessful continuation"',
+      'if output=$(orx exp run "$id" --backend tinker 2>&1); then exit 1; fi',
+      'printf "%s" "$output" | grep -q "Delegate this checkpoint experiment to a worker"',
     ].join('\n') },
     { say: 'The continuation is prepared.' },
   ])
@@ -107,6 +112,7 @@ test('parallel experiment workers record independent checkpoints and report to t
   await orx.onboard()
   const project = await orx.createProject('parallel-lab')
   const methods = ['sft', 'grpo']
+  const gate = `${orx.data}/finish-lab-training`
   for (const method of methods) {
     agent.script(`Run the ${method} experiment.`, [
       { hold: `ready-${method}` },
@@ -114,12 +120,16 @@ test('parallel experiment workers record independent checkpoints and report to t
         'set -e',
         `id=$(orx create-experiment --baseline --title ${method} --run-command "sh train.sh" | sed -n "s/^ *id: *//p")`,
         `git checkout -q orx/${method}`,
-        `printf 'echo ${method}-evaluated\\n' > train.sh`,
+        "cat > train.sh <<'SH'",
+        `while [ ! -f '${gate.replaceAll("'", "'\\''")}' ]; do sleep 0.05; done`,
+        `echo ${method}-evaluated`,
+        'SH',
         `git add train.sh && git commit -qm "${method} controller"`,
         'orx exp run "$id" --backend tinker',
       ].join('\n') },
       { say: `${method} is running.` },
     ])
+    agent.script(`${method} is running.`, [{ say: `Waiting for ${method}.` }])
     agent.script(`\n${method}-evaluated`, [
       { run: [
         'set -e',
@@ -142,7 +152,11 @@ test('parallel experiment workers record independent checkpoints and report to t
   await Promise.all(methods.map((method) => agent.reached(`ready-${method}`)))
   const { sessions } = await orx.call('chats.list', null, { projectId: project.id })
   expect(sessions.filter((session) => session.delegate)).toHaveLength(2)
-  for (const method of methods) agent.release(`ready-${method}`)
+  for (const method of methods) {
+    agent.release(`ready-${method}`)
+    await expect(page.getByText(`Waiting for ${method}.`, { exact: true })).toBeVisible()
+  }
+  writeFileSync(gate, '')
   await expect.poll(async () => (await orx.call('lab.get', { id: project.id }, null)).checkpoints.length).toBe(2)
   await Promise.all(methods.map((method) => agent.reached(`report-${method}`)))
   for (const method of methods) {
