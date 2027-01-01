@@ -1,13 +1,17 @@
 import asyncio
+import copy
+import dataclasses
+import importlib
 import json
 import logging
 import os
+import random
 from pathlib import Path
 
 import tinker
 from tinker.types import ParsedCheckpointTinkerPath
 
-from tinker_cookbook.eval.benchmarks import BenchmarkConfig, run_benchmark
+from tinker_cookbook.eval.benchmarks import REGISTRY, BenchmarkConfig, run_benchmark
 from tinker_cookbook.eval.benchmarks._common import (
     limit_dataset,
     load_benchmark_dataset,
@@ -20,7 +24,9 @@ from tinker_cookbook.rl.message_env import EnvFromMessageEnv
 RESERVED_ROWS = 500
 QUESTION_SUFFIX = " Write your answer in \\boxed{} format."
 SPLITS = ("picking", "final")
-SUITES = ("gsm8k-v1",)
+GSM8K = "gsm8k-v1"
+PICKING_ROWS = 500
+FINAL_ROWS = 2000
 
 
 class Gsm8kSplit(GSM8KBenchmarkBuilder):
@@ -45,6 +51,24 @@ class Gsm8kSplit(GSM8KBenchmarkBuilder):
             )
             for row in limit_dataset(rows, config.max_examples)
         ]
+
+
+def load_suite(name, split):
+    if name == GSM8K:
+        return Gsm8kSplit(split), ""
+    importlib.import_module(f"tinker_cookbook.eval.benchmarks.{name}")
+    benchmark = copy.copy(REGISTRY[name])
+    all_envs = benchmark.make_envs
+
+    def split_envs(renderer, config):
+        envs = list(all_envs(renderer, dataclasses.replace(config, max_examples=None)))
+        random.Random(0).shuffle(envs)
+        size = min(PICKING_ROWS, len(envs) // 2)
+        part = envs[:size] if split == "picking" else envs[size : size + FINAL_ROWS]
+        return part[: config.max_examples]
+
+    benchmark.make_envs = split_envs
+    return benchmark, None
 
 
 def require_state_path(path):
@@ -95,8 +119,6 @@ async def main():
     model = json.loads(os.environ["ORX_POSTTRAIN_INPUT"])
     suite = json.loads(os.environ["ORX_POSTTRAIN_PLAN"]).get("evaluationSuite")
     split = os.environ["ORX_POSTTRAIN_SPLIT"]
-    if suite not in SUITES:
-        raise SystemExit(f"Unknown evaluationSuite {suite!r}. Supported: {', '.join(SUITES)}.")
     if split not in SPLITS:
         raise SystemExit(f"Unknown split {split!r}. Supported: {', '.join(SPLITS)}.")
     base_model, start = model["baseModel"], model.get("checkpointPath")
@@ -106,13 +128,13 @@ async def main():
         raise SystemExit("The input names a checkpoint but has no checkpointPath to load.")
     checkpoints = read_checkpoints() if split == "picking" else []
     examples = os.environ.get("ORX_POSTTRAIN_EXAMPLES")
-    benchmark = Gsm8kSplit(split)
+    benchmark, system_prompt = load_suite(suite, split)
     config = BenchmarkConfig(
         max_examples=int(examples) if examples else None,
         temperature=0.0,
         max_tokens=8192,
         timeout_seconds=3600,
-        system_prompt="",
+        system_prompt=system_prompt,
     )
 
     with tinker.ServiceClient(user_metadata={"recipe_name": "openresearch_score"}) as service:

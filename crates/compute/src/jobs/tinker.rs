@@ -4,7 +4,15 @@ pub const API_KEY_ENV: &str = "TINKER_API_KEY";
 pub const RESULT_FILE: &str = "post-training.json";
 pub const CHECKPOINTS_FILE: &str = "checkpoints.json";
 const SCORER: &str = include_str!("posttrain_score.py");
-const SCORER_PACKAGE: &str = "tinker-cookbook==0.9.0";
+const SCORER_PACKAGE: &str = "'tinker-cookbook[math-rl]==0.9.0'";
+pub const EVALUATION_SUITES: &[&str] = &[
+    "gsm8k-v1",
+    "math500",
+    "ifeval",
+    "ifbench",
+    "mmlu_pro",
+    "supergpqa",
+];
 
 pub fn scored_script(train: Option<&str>) -> String {
     let train = train.map_or_else(String::new, |train| {

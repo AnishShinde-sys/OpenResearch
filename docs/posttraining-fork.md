@@ -27,7 +27,7 @@ The API now rejects a request that specifies both `baseline` and `parent`, match
 
 The fork now adds optional `postTraining` plans to existing experiments. It reuses the experiment tree, chat/delegate owner, SQLite store and run engine. A new additive table stores the immutable scope, worker binding, declared candidate plans, recovery decisions and selected output. Existing ordinary projects keep their behavior; no second scheduler, service or database owner is added.
 
-The accepted workflow is an SFT experiment with one fresh worker that tries several SFT configurations or seeds. The orchestrator fixes the goal, method, starting configuration, allowed parameter keys, candidate limit, gyms, evaluation reference and input model. Launch checks reject a different declared method, unapproved parameter keys, an unassigned worker, overlapping runs or an exhausted candidate limit. Admission and recording happen in the same database transaction, including consumption of recovery authorization. Worker proposals and comparisons return through existing chat notifications.
+The accepted workflow is an SFT experiment with one fresh worker that tries several SFT configurations or seeds. The orchestrator fixes the goal, method, starting configuration, gyms, test and input model, and may set a candidate limit or a time limit. The worker writes its own training code and may change any setting; each run records what it declared and its commit. Launch checks reject a different declared method, an unassigned worker, overlapping runs or an exhausted candidate limit. Admission and recording happen in the same database transaction, including consumption of recovery authorization. Worker proposals and comparisons return through existing chat notifications.
 
 The worker recommends a result. The orchestrator selects a completed run, sealing the experiment, and optionally records the adapter's opaque checkpoint handle. The selected run can be earlier than the latest candidate. Children start from its recorded commit; their checkpoint source is independently resolved from a selected experiment result. New children permit multi-gym continuation and backtracking without modifying rejected branches. Individual experiment deletion and reparenting are refused for these records; whole-project deletion retains its existing meaning.
 
@@ -35,7 +35,11 @@ Recovery attempts preserve the candidate plan and commit, need an explicit owner
 
 This design replaces the proposed one-planned-run rule: that rule made useful within-method comparisons unnecessarily cumbersome. Leaving everything as prompts would be smaller but would not enforce ownership or declared scope. A separate orchestration service would duplicate existing state owners. The chosen addition keeps the durable workflow in OpenResearch and leaves provider enforcement to the training adapter.
 
-See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for the CLI and plan contracts. `e2e/tests/post-training.spec.ts` exercises two SFT candidates, out-of-scope refusal, candidate limits, selection of an earlier run, different-method child experiments, multi-gym branching/backtracking, persisted ownership and explicit recovery. The scripted test outputs are machinery fixtures, not trained models or demonstrated scientific improvements.
+See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for the CLI and plan contracts. `e2e/tests/post-training.spec.ts` exercises two SFT candidates, undeclared settings, optional candidate limits, selection of an earlier run, different-method child experiments, multi-gym branching/backtracking, persisted ownership and explicit recovery. The scripted test outputs are machinery fixtures, not trained models or demonstrated scientific improvements.
+
+### Tinker documentation in every chat
+
+`shipped-prompts/skills/orx-tinker` carries the Tinker SDK and Cookbook docs, chosen and laid out like the ones TinkerBench gives its agents. OpenResearch writes bundled skills into each chat's worktree, so every new chat and worker has them offline. They replace the training script this fork used to ship. `docs/SOURCE.md` there records versions and licenses.
 
 ### Remaining boundary
 

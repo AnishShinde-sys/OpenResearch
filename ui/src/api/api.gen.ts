@@ -288,7 +288,7 @@ export type ExperimentList = { experiments: LocalExperiment[]; postTraining: Exp
 
 export type ExperimentPath = { id: string };
 
-export type ExperimentPlan = { goal: string; method: string; configuration: Record<string, unknown>; allowedChanges: string[]; maxRuns: number; gyms: Gym[]; evaluationSuite: string; input: ModelInput };
+export type ExperimentPlan = { goal: string; method: string; configuration: Record<string, unknown>; maxRuns?: number | null; timeLimit?: string | null; gyms: Gym[]; evaluationSuite: string; input: ModelInput };
 
 export type ExperimentView = "overview" | "terminal" | "trackio";
 

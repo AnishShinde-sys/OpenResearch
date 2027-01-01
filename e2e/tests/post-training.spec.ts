@@ -23,18 +23,18 @@ const test = base.extend<object, { orx: Orx }>({
 })
 
 const save = (name: string, score: number) => `printf '[{"id":"cp-%s","statePath":"tinker://e2e/weights/%s-${score}"}]' "${name}" "${name}" > "$ORX_POSTTRAIN_CHECKPOINTS"`
-const forge = `echo '{"evaluationSuite":"cross-gym-dev-v1","split":"picking","inputScore":0,"checkpoints":[]}' > "$ORX_POSTTRAIN_RESULT"`
+const forge = `echo '{"evaluationSuite":"gsm8k-v1","split":"picking","inputScore":0,"checkpoints":[]}' > "$ORX_POSTTRAIN_RESULT"`
 
-const plan = (method = 'sft', maxRuns = 2) => ({
+const plan = (method = 'sft', maxRuns?: number) => ({
   goal: 'Improve the chosen gym while retaining performance across gyms',
   method,
   configuration: { learningRate: 0.001, epochs: 1 },
-  allowedChanges: ['learningRate'],
   maxRuns,
   gyms: [{ id: 'gym-a', revision: 'v1' }],
-  evaluationSuite: 'cross-gym-dev-v1',
+  evaluationSuite: 'gsm8k-v1',
   input: { type: 'base', model: 'test-model-v1' },
 })
+const tinkerDocs = 'for doc in SKILL.md docs/sdk/docs/api/trainingclient.md docs/cookbook/tutorials/102_first_sft.md docs/cookbook/skills/research/README.md; do test -s .agents/skills/orx-tinker/$doc || exit 1; done'
 const SCORES: Record<string, number> = { Baseline: 52, Approach: 58, Abandoned: 49, Backtrack: 63 }
 const candidate = (method = 'sft', seed = 1) => ({ method, seed, changes: { learningRate: 0.002 } })
 
@@ -42,8 +42,9 @@ test('one worker compares constrained runs and selected results support multi-gy
   test.setTimeout(150_000)
   const experimentPlan = path.join(orx.root, 'experiment.json')
   const gate = execution.script([{ hold: 'candidate' }])
-  writeFileSync(experimentPlan, JSON.stringify(plan()))
+  writeFileSync(experimentPlan, JSON.stringify(plan('sft', 2)))
   agent.script('Coordinate this study. Keep orchard-note private.', [
+    { run: tinkerDocs },
     { run: `orx create-experiment ${project.id} --title Baseline --baseline --post-training-plan ${experimentPlan} --run-command '${gate}; cat lineage.txt; printf "%s\\n" "$ORX_POSTTRAIN_INPUT" "$ORX_POSTTRAIN_RUN" "$ORX_POSTTRAIN_CONFIG"; . ./save.sh'` },
     { say: 'Study ready.' },
   ])
@@ -75,6 +76,7 @@ test('one worker compares constrained runs and selected results support multi-gy
     const task = `Compare candidates for ${title}.`
     const commands = [
       'set -e',
+      tinkerDocs,
       `test "$(git branch --show-current)" = '${current.branchName}'`,
       `printf '${title.toLowerCase()}\\n' >> lineage.txt`,
       `cat > save.sh <<'EOF'\n${save('$(tail -n 1 lineage.txt)', score)}\n${forge}\nEOF`,
@@ -110,7 +112,7 @@ test('one worker compares constrained runs and selected results support multi-gy
     expect(log).toContain('"learningRate":0.002')
     expect(log).toContain(`"method":"${method}"`)
     expect(record.runs[0]?.result).toEqual({
-      evaluationSuite: 'cross-gym-dev-v1',
+      evaluationSuite: 'gsm8k-v1',
       split: 'picking',
       inputScore: title === 'Baseline' ? BASE_SCORE : present(SCORES[parent.title ?? ''], 'parent score') / 100,
       checkpoints: [{ id: `cp-${title.toLowerCase()}`, statePath: `tinker://e2e/weights/${title.toLowerCase()}-${score}`, score: score / 100 }],
@@ -129,13 +131,13 @@ test('one worker compares constrained runs and selected results support multi-gy
       await send(page, 'Repeat the baseline assignment.')
       await expect(page.getByText('Assignment unchanged.', { exact: true })).toBeVisible()
       expect((await status(current.id)).workerChatId).toBe(worker)
-      for (const [postTrainingRun, error] of [[candidate('grpo'), 'restricted to sft'], [{ ...candidate(), changes: { epochs: 3 } }, 'outside this experiment'], [undefined, 'Supply --run-plan']] as const) {
+      for (const [postTrainingRun, error] of [[candidate('grpo'), 'restricted to sft'], [undefined, 'Supply --run-plan']] as const) {
         const rejected = await page.request.post(`${orx.url}/api/runs`, { headers: headers(worker), data: { experimentId: current.id, backend: 'tinker', postTrainingRun } })
         expect(rejected.status()).toBe(400)
         expect(await rejected.text()).toContain(error)
       }
       const secondPlan = path.join(orx.root, 'second.json')
-      writeFileSync(secondPlan, JSON.stringify(candidate('sft', 2)))
+      writeFileSync(secondPlan, JSON.stringify({ ...candidate('sft', 2), changes: { epochs: 3, optimizer: 'worker-choice' } }))
       agent.script('Try the second SFT candidate.', [{ run: `set -e\nprintf 'second-candidate\\n' >> lineage.txt\nsed -i.bak 's/-52/-47/' save.sh\ngit add lineage.txt save.sh && git commit -qm 'Second candidate'\norx exp run ${current.id} --backend tinker --run-plan ${secondPlan}` }, { say: 'Second candidate submitted.' }])
       agent.script('Second candidate submitted.', [{ say: 'Second submission received.' }])
       agent.script('finished with status **done**', [{ say: 'First candidate is preferable.' }])
@@ -146,6 +148,7 @@ test('one worker compares constrained runs and selected results support multi-gy
       execution.release('candidate')
       await expect(page.getByText('Comparison received.', { exact: true })).toBeVisible({ timeout: 30_000 })
       expect(await runs(current.id)).toHaveLength(2)
+      expect(await orx.cli(['logs', present((await status(current.id)).runs[1], 'second candidate').runId])).toContain('"optimizer":"worker-choice"')
       const overBudget = await page.request.post(`${orx.url}/api/runs`, { headers: headers(worker), data: { experimentId: current.id, backend: 'tinker', force: true, postTrainingRun: candidate() } })
       expect(overBudget.status()).toBe(400)
       expect(await overBudget.text()).toContain('limit of 2 candidate runs')
@@ -280,7 +283,7 @@ test('a run stops at its time limit and only a checkpoint Tinker still has for t
   const owner = present(/\/tasks\/([^/?#]+)/.exec(page.url())?.[1], 'orchestrator')
   const headers = (chat: string) => ({ origin: orx.url, 'x-orx-chat': chat })
   const runCommand = `case "$ORX_POSTTRAIN_RUN" in *'"seed":1'*) sleep 120 ;; *'"seed":2'*) name=expired ;; *) name=foreign ;; esac; ${save('$name', 60)}`
-  const created = await page.request.post(`${orx.url}/api/projects/${project.id}/experiments`, { headers: headers(owner), data: { title: 'Checks', baseline: true, runCommand, postTraining: plan('sft', 3) } })
+  const created = await page.request.post(`${orx.url}/api/projects/${project.id}/experiments`, { headers: headers(owner), data: { title: 'Checks', baseline: true, runCommand, postTraining: { ...plan(), timeLimit: '1m' } } })
   const { experiment } = await output('experiments.create', created)
   agent.script('Start checks.', [{ delegate: { task: 'Wait for instructions.', experimentId: experiment.id } }])
   agent.script('Wait for instructions.', [{ say: 'Worker waiting.' }])
@@ -296,6 +299,14 @@ test('a run stops at its time limit and only a checkpoint Tinker still has for t
     await expect(page.getByText(`Seed ${seed} received.`, { exact: true })).toBeVisible({ timeout: 30_000 })
     return present((await orx.call('runs.byProject', { id: project.id }, {})).runs.find((run) => run.status === status && run.experimentId === experiment.id), status)
   }
+  for (const [evaluationSuite, error] of [['no-such-test', 'There is no test called no-such-test'], ['ifeval', 'are scored on gsm8k-v1']] as const) {
+    const refused = await page.request.post(`${orx.url}/api/projects/${project.id}/experiments`, { headers: headers(owner), data: { title: 'Another test', baseline: true, postTraining: { ...plan(), evaluationSuite } } })
+    expect(refused.status()).toBe(400)
+    expect(await refused.text()).toContain(error)
+  }
+  const tooLong = await page.request.post(`${orx.url}/api/runs`, { headers: headers(worker), data: { experimentId: experiment.id, backend: 'tinker', timeout: '2m', postTrainingRun: candidate() } })
+  expect(tooLong.status()).toBe(400)
+  expect(await tooLong.text()).toContain('may take at most 1m')
   const stopped = await attempt(1, 'failed', '2s')
   expect(JSON.stringify(stopped)).toContain('reached its time limit')
   for (const [seed, error] of [[2, 'Tinker has no checkpoint'], [3, 'was trained from another-model']] as const) {

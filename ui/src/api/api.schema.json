@@ -10396,7 +10396,7 @@
             "string",
             "null"
           ],
-          "description": "Job timeout (with `--backend hf/modal/vercel/k8s/slurm/openresearch`): 90s,\n30m, 4h, 1d. Default 4h (HF's own default is only 30 minutes; Vercel\ndefaults to 40m on Hobby so a 45-minute session still includes 5 minutes\nto read logs and the exit status, and caps a session at 24h otherwise). With\n`--backend k8s` it counts from the run's start, excluding the wait for a\nnode or image, unless the manifest sets activeDeadlineSeconds. With `--backend slurm` it becomes `#SBATCH --time=` and\nhas no 4h default — unset falls back to the slurm settings, then the\ncluster's own limit. With `--backend openresearch` it bounds the run's\nwall clock on the box (the box itself is deleted when the run ends).\nNot supported with `--backend ray` (Ray Jobs have no time limit)."
+          "description": "Job timeout (with `--backend tinker/local/hf/modal/vercel/k8s/slurm/openresearch`): 90s,\n30m, 4h, 1d. Default 4h, except `--backend local`, which has none (HF's own default is only 30 minutes; Vercel\ndefaults to 40m on Hobby so a 45-minute session still includes 5 minutes\nto read logs and the exit status, and caps a session at 24h otherwise). With\n`--backend k8s` it counts from the run's start, excluding the wait for a\nnode or image, unless the manifest sets activeDeadlineSeconds. With `--backend slurm` it becomes `#SBATCH --time=` and\nhas no 4h default — unset falls back to the slurm settings, then the\ncluster's own limit. With `--backend openresearch` it bounds the run's\nwall clock on the box (the box itself is deleted when the run ends).\nNot supported with `--backend ray` (Ray Jobs have no time limit)."
         },
         "cpus": {
           "type": [
@@ -10659,16 +10659,19 @@
           "type": "object",
           "additionalProperties": true
         },
-        "allowedChanges": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "maxRuns": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint32",
           "minimum": 0
+        },
+        "timeLimit": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "gyms": {
           "type": "array",
@@ -10687,8 +10690,6 @@
         "goal",
         "method",
         "configuration",
-        "allowedChanges",
-        "maxRuns",
         "gyms",
         "evaluationSuite",
         "input"
