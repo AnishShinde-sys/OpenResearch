@@ -683,6 +683,8 @@ commands![
     projects::routes::files::ManageProjectFile,
     chats::commands::swarm::MarkSwarmRead,
     chats::commands::EndResearch,
+    chats::commands::UpdateResearch,
+    chats::commands::ViewResearch,
     chats::commands::MoveChatToProject,
     agents::commands::opencode::OpenCodeSignInStatus,
     projects::routes::OpenProject,

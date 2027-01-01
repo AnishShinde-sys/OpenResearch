@@ -116,7 +116,7 @@ export type ChatProjectMove = { project: ProjectView; pending: false } | { pendi
 
 export type ChatProjectReq = { name: string; path: string; project?: string | null; scratch?: boolean | null; proposal?: string | null };
 
-export type ChatSession = { id: string; projectId: string; pendingProject: PendingProject | null; harness: HarnessId; profile: string | null; harnessName: string | null; harnessOptions: HarnessOptions | null; nativeConfiguration?: unknown; nativeModels: HarnessModel[] | null; title: string | null; titleSource: string | null; suggestedProjectName: string | null; model: string | null; serviceTier: string | null; permissionMode: string | null; planMode: boolean; reasoningLevel: string | null; archived: boolean; createdAt: number; updatedAt: number; busy: boolean; paused?: boolean; contextUsage?: ContextUsage | null; activeLeafId: string | null; sideParentSessionId: string | null; delegate: DelegateLink | null; swarmId: string | null; goal: string | null; limitTimerStopped: boolean | null; researching?: boolean | null };
+export type ChatSession = { id: string; projectId: string; pendingProject: PendingProject | null; harness: HarnessId; profile: string | null; harnessName: string | null; harnessOptions: HarnessOptions | null; nativeConfiguration?: unknown; nativeModels: HarnessModel[] | null; title: string | null; titleSource: string | null; suggestedProjectName: string | null; model: string | null; serviceTier: string | null; permissionMode: string | null; planMode: boolean; reasoningLevel: string | null; archived: boolean; createdAt: number; updatedAt: number; busy: boolean; paused?: boolean; contextUsage?: ContextUsage | null; activeLeafId: string | null; sideParentSessionId: string | null; delegate: DelegateLink | null; swarmId: string | null; goal: string | null; limitTimerStopped: boolean | null; researching?: boolean | null; research?: ResearchView | null };
 
 export type ChatSessionDetail = { session: ChatSession; reportedModel?: string | null };
 
@@ -259,6 +259,8 @@ export type EditQueuedReq = { text: string };
 export type Empty = Record<string, unknown>;
 
 export type EnableProjectGithubReq = { organization?: string | null };
+
+export type EndResearchRequest = { reason: string };
 
 export type EntryPath = { id: string };
 
@@ -742,6 +744,12 @@ export type RepositoryState = "notRepository" | "unborn" | "ready" | "detached" 
 
 export type ResearchProfile = { researchAreas?: string[]; otherArea?: string | null; background?: string | null; papers?: ProfilePaper[] };
 
+export type ResearchProgress = { status: ResearchStatus; summary: string; nextStep: string; evidence: string[]; limits: string; recoveryReviews: number; updatedAt: number };
+
+export type ResearchStatus = "continue" | "wait" | "blocked" | "complete" | "stopped";
+
+export type ResearchView = { goal?: string | null; active: boolean; progress?: ResearchProgress | null };
+
 export type ResetCredit = { id: string; title: string | null; description: string | null; expiresAt: string | null };
 
 export type ResetOutcome = "reset" | "nothingToReset" | "noCredit" | "alreadyRedeemed";
@@ -910,7 +918,7 @@ export type SidebarCard = { sessionId: string; session?: SidebarSession | null; 
 
 export type SidebarCursor = { updatedAt: number; id: string };
 
-export type SidebarSession = { id: string; projectId: string; pendingProject: PendingProject | null; harness: HarnessId; profile: string | null; harnessName: string | null; harnessOptions: HarnessOptions | null; nativeConfiguration?: unknown; nativeModels: HarnessModel[] | null; title: string | null; titleSource: string | null; suggestedProjectName: string | null; model: string | null; serviceTier: string | null; permissionMode: string | null; planMode: boolean; reasoningLevel: string | null; archived: boolean; createdAt: number; updatedAt: number; busy: boolean; paused?: boolean; contextUsage?: ContextUsage | null; activeLeafId: string | null; sideParentSessionId: string | null; delegate: DelegateLink | null; swarmId: string | null; goal: string | null; limitTimerStopped: boolean | null; researching?: boolean | null; background: ChatBackground | null; awaitingInput: boolean; lastTurn: LastTurn | null; lastRun?: ApiRun | null };
+export type SidebarSession = { id: string; projectId: string; pendingProject: PendingProject | null; harness: HarnessId; profile: string | null; harnessName: string | null; harnessOptions: HarnessOptions | null; nativeConfiguration?: unknown; nativeModels: HarnessModel[] | null; title: string | null; titleSource: string | null; suggestedProjectName: string | null; model: string | null; serviceTier: string | null; permissionMode: string | null; planMode: boolean; reasoningLevel: string | null; archived: boolean; createdAt: number; updatedAt: number; busy: boolean; paused?: boolean; contextUsage?: ContextUsage | null; activeLeafId: string | null; sideParentSessionId: string | null; delegate: DelegateLink | null; swarmId: string | null; goal: string | null; limitTimerStopped: boolean | null; researching?: boolean | null; research?: ResearchView | null; background: ChatBackground | null; awaitingInput: boolean; lastTurn: LastTurn | null; lastRun?: ApiRun | null };
 
 export type SidebarTotals = { active: number; archived: number };
 
@@ -970,7 +978,7 @@ export type SshPreflightReq = { host: string; container?: string | null };
 
 export type SshSettings = { hosts: SshHost[]; defaultHost?: string | null };
 
-export type StartResearchRequest = { goal: string };
+export type StartResearchRequest = { goal: string; limits?: string };
 
 export type StarterAgent = { profile?: string | null; harness: string; model?: string | null };
 
@@ -1101,6 +1109,8 @@ export type UpdateChatSessionReq = { agent?: StoredAgentSelection | null; harnes
 export type UpdateExperimentReq = { description?: string | null; parent?: string | null };
 
 export type UpdateProjectReq = { name?: string | null; runCommand?: string | null; icon?: unknown };
+
+export type UpdateResearchRequest = { status: ResearchStatus; summary: string; nextStep?: string; evidence?: string[]; limits?: string | null };
 
 export type UpdateSkillReq = { content: string };
 
@@ -1335,7 +1345,7 @@ export interface Commands {
   };
   "chats.endResearch": {
     params: SessionPath;
-    input: null;
+    input: EndResearchRequest | null;
     output: OkReply;
     error: ApiError;
   };
@@ -1535,6 +1545,18 @@ export interface Commands {
     params: SessionPath;
     input: UpdateChatSessionReq;
     output: SessionReply;
+    error: ApiError;
+  };
+  "chats.updateResearch": {
+    params: SessionPath;
+    input: UpdateResearchRequest;
+    output: ResearchView;
+    error: ApiError;
+  };
+  "chats.viewResearch": {
+    params: SessionPath;
+    input: null;
+    output: ResearchView;
     error: ApiError;
   };
   "chats.worktree": {
@@ -3010,6 +3032,8 @@ export const commands = {
   "chats.swarm": { method: "GET", path: "/api/chat/sessions/{id}/swarm" },
   "chats.takeOver": { method: "POST", path: "/api/chat/sessions/{id}/takeover" },
   "chats.update": { method: "PATCH", path: "/api/chat/sessions/{id}" },
+  "chats.updateResearch": { method: "POST", path: "/api/chat/sessions/{id}/research" },
+  "chats.viewResearch": { method: "GET", path: "/api/chat/sessions/{id}/research" },
   "chats.worktree": { method: "GET", path: "/api/chat/sessions/{id}/worktree" },
   "compute.check": { method: "POST", path: "/api/compute/{action}" },
   "compute.configure": { method: "POST", path: "/api/compute/configure/{backend}" },

@@ -212,6 +212,7 @@ export function createInvalidation(client: WorkspaceClient) {
     "chats.stopResearch": chat(),
     "chats.takeOver": chat(),
     "chats.update": chat(),
+    "chats.updateResearch": chat(),
     "compute.check": none,
     "compute.configure": none,
     "compute.retryHost": none,

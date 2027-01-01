@@ -212,3 +212,10 @@ diesel::allow_tables_to_appear_in_same_query!(
     swarms,
     usage_limits,
 );
+
+diesel::table! {
+    chat_research_progress (session_id) {
+        session_id -> Text,
+        progress_json -> Text,
+    }
+}

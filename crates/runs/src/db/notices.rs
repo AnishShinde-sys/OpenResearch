@@ -346,6 +346,16 @@ impl RunsDb<'_> {
             .load(&mut *self.conn())?)
     }
 
+    pub fn unstarted_run_notice_sessions(self) -> Result<Vec<String>> {
+        use schema::run_notices as n;
+        Ok(n::table
+            .filter(pending_notice())
+            .filter(diesel::dsl::not(notice_has_turn()))
+            .select(n::chat_session_id)
+            .distinct()
+            .load(&mut *self.conn())?)
+    }
+
     pub fn record_run_notice_failure(
         self,
         chat: &str,

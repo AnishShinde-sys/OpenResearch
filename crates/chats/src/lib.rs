@@ -284,6 +284,13 @@ pub(crate) fn session_json_with(
             .map_err(|error| eprintln!("orx up: research of {}: {error:#}", s.id))
             .ok()
     });
+    let research = store.and_then(|store| {
+        ChatsDb(store)
+            .research_view(&s.id)
+            .map(Box::new)
+            .map_err(|error| eprintln!("orx up: research state of {}: {error:#}", s.id))
+            .ok()
+    });
     let paused = store.is_some_and(|store| {
         let paused_at = ChatsDb(store)
             .chat_paused_at(&s.id)
@@ -325,6 +332,7 @@ pub(crate) fn session_json_with(
         goal: s.goal.clone(),
         limit_timer_stopped,
         researching,
+        research,
     }
 }
 

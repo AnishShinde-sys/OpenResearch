@@ -77,7 +77,7 @@ test('a chat stops after its turn unless the agent starts research, and Stop end
   })
 })
 
-test('research goes on until the agent stops it, however many reviews launch nothing', async ({ page, agent, launchOrx }) => {
+test('research continues through recorded decisions even without launching runs', async ({ page, agent, launchOrx }) => {
   test.slow()
   const orx = await launchOrx()
   await orx.onboard()
@@ -92,14 +92,18 @@ test('research goes on until the agent stops it, however many reviews launch not
     await send(page, 'Match the paper.')
     await expect(page.getByText('Done: the goal is met.')).toBeVisible({ timeout: 30_000 })
     await expect(stop).toBeHidden()
+    const goal = page.locator('details').filter({ has: page.locator('summary', { hasText: /^Goal:/ }) })
+    await goal.locator('summary').click()
+    await expect(goal).toContainText('The goal is met')
+    await goal.locator('summary').click()
   })
 
   await test.step('reviews that launch nothing go on', async () => {
     agent.script('Now beat it.', [{ run: 'orx research start "Beat the paper"' }, { say: 'Looking for ideas.' }])
-    for (const idea of ['first', 'second', 'third']) agent.script('Goal: Beat the paper', [{ say: `Read about a ${idea} idea.` }])
+    for (const idea of ['first', 'second', 'third', 'fourth']) agent.script('Goal: Beat the paper', [{ run: `orx research update --state continue --summary 'Read about a ${idea} idea and rejected its assumptions' --next 'Compare the next alternative' --evidence 'notes/${idea}.md'` }, { say: `Read about a ${idea} idea.` }])
     agent.script('Goal: Beat the paper', [{ run: 'orx research stop "The ideas are exhausted"' }, { say: 'Done: no ideas left.' }])
     await send(page, 'Now beat it.')
-    await expect(page.getByText('Done: no ideas left.')).toBeVisible({ timeout: 45_000 })
+    await expect(page.getByText('Done: no ideas left.')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByText('Read about a third idea.')).toBeVisible()
     await expect(stop).toBeHidden()
   })

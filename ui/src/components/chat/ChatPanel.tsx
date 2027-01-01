@@ -1,3 +1,4 @@
+import { ResearchGoal } from "./ResearchGoal";
 import { TinkerLab } from "@/components/runs/TinkerLab";
 import type { LogSeek } from "@/api/logWindow";
 import { useMachines } from "@/hooks/useMachines";
@@ -430,6 +431,7 @@ export function ChatPanel({
         />
 
         {headerTools}
+        {!embedded && openSession && <ResearchGoal research={openSession.research} busy={openSession.busy} onRetry={() => void workspace.queryClient.invalidateQueries({ queryKey: chat.sessionsOptions.queryKey })} />}
         {!embedded && <TinkerLab projectId={projectId} sessionId={activeId} onOpenExperiment={onOpenExperiment} onOpenChat={onActiveSessionChange} />}
         <span role="status" className="sr-only">{firstTurnStarting ? statusLine : null}</span>
         {findRequest !== null && <div className="relative z-30 shrink-0 px-4">

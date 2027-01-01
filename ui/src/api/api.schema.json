@@ -746,7 +746,14 @@
         "$ref": "#/$defs/SessionPath"
       },
       "input": {
-        "type": "null"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EndResearchRequest"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "output": {
         "$ref": "#/$defs/OkReply"
@@ -1450,6 +1457,48 @@
       },
       "output": {
         "$ref": "#/$defs/SessionReply"
+      },
+      "error": {
+        "$ref": "#/$defs/ApiError"
+      }
+    },
+    {
+      "name": "chats.updateResearch",
+      "method": "POST",
+      "path": "/api/chat/sessions/{id}/research",
+      "agent": {
+        "tool": null,
+        "cli": true
+      },
+      "params": {
+        "$ref": "#/$defs/SessionPath"
+      },
+      "input": {
+        "$ref": "#/$defs/UpdateResearchRequest"
+      },
+      "output": {
+        "$ref": "#/$defs/ResearchView"
+      },
+      "error": {
+        "$ref": "#/$defs/ApiError"
+      }
+    },
+    {
+      "name": "chats.viewResearch",
+      "method": "GET",
+      "path": "/api/chat/sessions/{id}/research",
+      "agent": {
+        "tool": null,
+        "cli": true
+      },
+      "params": {
+        "$ref": "#/$defs/SessionPath"
+      },
+      "input": {
+        "type": "null"
+      },
+      "output": {
+        "$ref": "#/$defs/ResearchView"
       },
       "error": {
         "$ref": "#/$defs/ApiError"
@@ -8001,6 +8050,17 @@
             "null"
           ],
           "default": null
+        },
+        "research": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -10020,6 +10080,17 @@
           ]
         }
       }
+    },
+    "EndResearchRequest": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ]
     },
     "EntryPath": {
       "type": "object",
@@ -16778,6 +16849,84 @@
         }
       }
     },
+    "ResearchProgress": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/ResearchStatus"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "nextStep": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limits": {
+          "type": "string"
+        },
+        "recoveryReviews": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "nextStep",
+        "evidence",
+        "limits",
+        "recoveryReviews",
+        "updatedAt"
+      ]
+    },
+    "ResearchStatus": {
+      "type": "string",
+      "enum": [
+        "continue",
+        "wait",
+        "blocked",
+        "complete",
+        "stopped"
+      ]
+    },
+    "ResearchView": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "active"
+      ]
+    },
     "ResetCredit": {
       "type": "object",
       "properties": {
@@ -19164,6 +19313,17 @@
           ],
           "default": null
         },
+        "research": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "background": {
           "anyOf": [
             {
@@ -19975,6 +20135,10 @@
       "properties": {
         "goal": {
           "type": "string"
+        },
+        "limits": {
+          "type": "string",
+          "default": ""
         }
       },
       "required": [
@@ -23053,6 +23217,38 @@
         },
         "icon": true
       }
+    },
+    "UpdateResearchRequest": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/ResearchStatus"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "nextStep": {
+          "type": "string",
+          "default": ""
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "limits": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "summary"
+      ]
     },
     "UpdateSkillReq": {
       "type": "object",

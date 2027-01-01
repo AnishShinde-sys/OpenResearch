@@ -33,4 +33,6 @@ four questions yourself from the same evidence.
 
 The reviewer advises and you decide. Stop only on a review that covers your latest
 results, unless the researcher must unblock you. One failed round is not a reason
-to stop. Set a harder goal with `orx research start "<new goal>"`.
+to stop. Keep the researcher's goal and limits; do not replace them with a
+harder target to keep the loop alive. Save the evidence and next decision with
+`orx research update`, following the main prompt's completion criteria.

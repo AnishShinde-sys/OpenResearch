@@ -106,6 +106,13 @@ impl Runs {
             .collect())
     }
 
+    pub fn chats_with_unstarted_notices(store: &Store) -> Result<HashSet<String>> {
+        Ok(RunsDb(store)
+            .unstarted_run_notice_sessions()?
+            .into_iter()
+            .collect())
+    }
+
     pub fn shown_runs(&self, store: &Store) -> Result<ChatShownRunList> {
         let owners = self.owners;
         let mut failed_sessions = BTreeSet::new();

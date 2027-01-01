@@ -18,10 +18,11 @@ pub struct ProjectState {
     compute: Option<projects::ComputeTarget>,
     pub instructions: String,
     lab: String,
+    research: String,
 }
 
 impl ProjectState {
-    fn load(project_id: &str) -> Result<Self> {
+    fn load(project_id: &str, session_id: &str) -> Result<Self> {
         let store = store::Store::open()?;
         let experiments = ::runs::experiments(&store, project_id)?.len();
         let runs = runs::Runs::find(&store, runs::Find::Project(project_id))?;
@@ -31,6 +32,7 @@ impl ProjectState {
             .count();
         Ok(Self {
             lab: runs::lab::context(&store, project_id)?,
+            research: crate::research::context(&store, session_id)?,
             experiments,
             runs: runs.len(),
             active_runs,
@@ -133,7 +135,7 @@ pub fn playbook_md(project: &LocalProject, state: &ProjectState) -> String {
         .replace("{project_state}", &project_state)
         .replace("{folder_line}", &folder_line)
         .replace("{publication}", publication);
-    let playbook = format!("{playbook}{}", state.lab);
+    let playbook = format!("{playbook}{}{}", state.lab, state.research);
     let instructions = state.instructions.trim();
     if instructions.is_empty() {
         return playbook;
@@ -243,7 +245,7 @@ pub fn ensure_playbook(
         std::fs::create_dir_all(parent)
             .map_err(|e| anyhow!("Could not create {}: {}", parent.display(), e))?;
     }
-    let project_state = ProjectState::load(&project.id)?;
+    let project_state = ProjectState::load(&project.id, session_id)?;
     let mut rendered = playbook_md(project, &project_state);
     if let Some(swarm) = ChatsDb(&store).get_swarm_by_companion_session(session_id)? {
         rendered = append_director_playbook(rendered, &swarm);
