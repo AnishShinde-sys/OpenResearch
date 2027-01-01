@@ -32,3 +32,26 @@ Prefer Tinker `save_state` checkpoints for future training. LoRA sampler checkpo
 - The new end-to-end tests use fixture agents and local controller commands through the Tinker backend. They verify bookkeeping, delegation, restart behavior and branching, not model quality or remote SDK execution.
 
 The implementation reuses the existing chat research loop, delegation, experiment branches and Tinker compute backend. It adds no service or runtime dependency.
+
+## Live validation
+
+On January 1, 2027 (UTC), a real Codex orchestrator and two delegated workers ran the loop through the local app using Tinker, `Qwen/Qwen3.5-4B`, and rank-8 LoRA. The workers used two SFT learning rates and the same tiny synthetic training and held-out data. This was an execution test, not a model-quality benchmark or a validation of GRPO and OPSD recipes.
+
+The workers produced three training checkpoints. The orchestrator selected the best measured checkpoint, created a continuation with `orx lab branch`, restored its weights and optimizer, trained another step, and recorded the result. It also created an intentional failure after a successful checkpoint load, then branched from the earlier step-one checkpoint. Both restores reproduced all 14 held-out log probabilities exactly before training. The earlier branch's next step reproduced the original step-two result, while the better continuation remained available for selection. Failed runs and branches stayed in the history.
+
+| Candidate | Held-out negative log likelihood (lower is better) |
+| --- | ---: |
+| Base model | 4.33487 |
+| A, step 1 | 3.31799 |
+| A, step 2 | 2.46600 |
+| B, step 1 | 2.67198 |
+| Continuation from A, step 2 | 1.78052 |
+| New branch from A, step 1, after one step | 2.46600 |
+
+The test completed five optimizer steps and saved five checkpoints, processing 196 training and evaluation tokens in total. Charging every token at the published training rate, plus all five returned checkpoint sizes for 24 hours at the paid storage rate, gives an estimated upper cost of about **$0.0038**. This is an estimate, not a settled invoice; the billing API had not yet reported these sessions. Each disposable test checkpoint has an explicitly requested 24-hour expiry. Normal lab checkpoints have no automatic expiry imposed by the app.
+
+Two initial attempts failed before training because Tinker rejected SDK 0.25.0. Updating only the test project's dependency and lockfile to 0.43.0, and resolving the current SDK's client-creation futures, fixed the issue. Seven launch attempts are preserved: four successful controllers, two SDK initialization failures, and one intentional failure after loading. The controller recipes remain in the local research project, rather than becoming application features.
+
+The supplied credential was saved through the app's existing Environment setting. A stale process-level `TINKER_API_KEY` took precedence over that setting; starting the development app without that stale variable allowed it to use the saved credential. The connection then validated successfully. Keep credentials out of experiment code and logs.
+
+Pricing references: [model rates](https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/) and [checkpoint storage](https://tinker-docs.thinkingmachines.ai/administration/checkpoint-storage-pricing/).
