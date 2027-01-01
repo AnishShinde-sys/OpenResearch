@@ -55,3 +55,23 @@ Two initial attempts failed before training because Tinker rejected SDK 0.25.0. 
 The supplied credential was saved through the app's existing Environment setting. A stale process-level `TINKER_API_KEY` took precedence over that setting; starting the development app without that stale variable allowed it to use the saved credential. The connection then validated successfully. Keep credentials out of experiment code and logs.
 
 Pricing references: [model rates](https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/) and [checkpoint storage](https://tinker-docs.thinkingmachines.ai/administration/checkpoint-storage-pricing/).
+
+## Qwen 27B math test
+
+A second live test on January 1, 2027 started with: “Train Qwen 27B on a math dataset and see how it does. Use Tinker and keep this test under $1.” The native Codex orchestrator chose `Qwen/Qwen3.8-27B`, rank-8 LoRA, 128 GSM8K training examples and 32 separate test problems. It wrote the controller, checked the budget and ran 16 SFT updates through the app.
+
+A follow-up explicitly requested the rest of the lab loop. Two workers then ran four-update continuations in parallel, using the same 32 additional training examples with different learning rates. The orchestrator compared their reports, selected the gentle continuation, and created a fourth experiment from the original checkpoint after both newer branches had finished. Each continuation restored the original weights and optimizer into a distinct Tinker training client. The original checkpoint and all lower-scoring branches remained available.
+
+| Candidate | Correct on the same 32 GSM8K test problems | Estimated token cost |
+| --- | ---: | ---: |
+| Base model | 32/32 | Included in the original run |
+| Original SFT run | 31/32 | $0.170597094 |
+| Gentle continuation | 32/32 | $0.042891529 |
+| Stronger continuation | 31/32 | $0.043399029 |
+| Return to the original checkpoint | 32/32 | $0.042930029 |
+
+All four runs completed successfully: 28 optimizer steps and about **$0.30** in training and evaluation tokens. This is an estimate from recorded token counts and published prices, not a settled invoice. The four training states and four sampler checkpoints were verified through Tinker's API with no expiry. Together they occupy about 3.86 GB, or about **$0.40/month** at the published paid storage rate. No checkpoint was deleted. The best saved result matched the base model on this small test; this does not establish improved math capability or validate GRPO or OPSD recipes.
+
+The test needed a credential intervention: shell startup loaded a stale Tinker key, so the already-valid app key was supplied through the project's secure credential form. Worker metadata checks encountered the same shell conflict; the orchestrator performed those checks with its working credential. The initial short request also needed the explicit follow-up to exercise parallel experiments and backtracking. After that, run-completion events and worker reports advanced the sequence without further steering, despite continuous research being disabled. This verifies the bounded execution loop, not unattended open-ended research from the initial sentence alone.
+
+Independent checks recomputed scores from raw responses and costs from token counts, confirmed that the worker runs overlapped, and checked each continuation's checkpoint reference and source commit against the original run. Remote checkpoint metadata confirmed all eight saved files. The browser showed all four experiments completed, the selected checkpoint, and the retained branches; all agents were idle at the end.
