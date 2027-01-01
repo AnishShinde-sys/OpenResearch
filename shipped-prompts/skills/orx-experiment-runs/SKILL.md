@@ -39,4 +39,4 @@ Read a reference with `orx skill experiment-runs/<name>`.
 - `rules` covers automatic and manual stops.
 - `watcher` covers briefs and resolving flags with `orx exp flag`.
 - `status-json` describes status fields for scripts.
-- `post-training` covers bounded post-training experiments, fresh workers, constrained runs, checkpoint branches and recovery.
+- `post-training` covers post-training experiments, fresh workers, scoring, checkpoint branches and recovery.

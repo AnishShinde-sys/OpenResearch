@@ -217,7 +217,15 @@ impl Command for CreateRun {
                 args.post_training_run.as_ref(),
                 None,
             )
-            .map(|_| ())
+            .and_then(|trial| {
+                if let Some(trial) = trial {
+                    args.timeout = Some(crate::post_training::run_time_limit(
+                        &trial,
+                        args.timeout.as_deref(),
+                    )?);
+                }
+                Ok(())
+            })
         }
         .map_err(refused)?;
         if args.post_training_run.is_some() || args.final_test {

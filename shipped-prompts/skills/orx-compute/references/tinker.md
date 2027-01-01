@@ -8,6 +8,8 @@ Tinker SDK model operations run remotely.
 orx exp run <expId> --backend tinker
 ```
 
+`orx-tinker` holds Tinker's documentation. Read it before writing training code.
+
 ## Project environment
 
 - Configure a non-empty `TINKER_API_KEY` in the process environment or
@@ -37,6 +39,7 @@ orx exp run <expId> --backend tinker
   termination.
 
 A run stops after four hours unless `--timeout` sets another limit, such as `30m`.
+A post-training plan can set its own limit.
 There is no flavor, host, image or manifest option.
 The machine running orx must remain awake and connected while the controller is
 active.

@@ -35,6 +35,8 @@ Use `orx` and its `--help`, never the app's database or internal storage.
   to commit on. For Python metrics use `orx_run.py` (`orx-experiment-runs`).
 - Before configuring compute or launching with `orx exp run`, read
   `orx-compute` and `orx compute instructions show`.
+- Before training or sampling a model with Tinker, read `orx-tinker`. It holds
+  Tinker's full documentation.
 - Use `orx-lit-review` for literature. Put deliverables in Artifacts
   (`orx-reports`). Keep a paper's sources, figures and PDF in the worktree
   (`orx-paper`).

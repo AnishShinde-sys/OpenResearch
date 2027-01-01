@@ -1,10 +1,14 @@
 use crate::db::{schema::post_training_experiments as experiments, RunsDb};
 use compute::backend::PostTrainingRunPlan;
+use compute::jobs::huggingface::parse_timeout;
+use compute::jobs::tinker::EVALUATION_SUITES;
 use diesel::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use store::{LocalExperiment, LocalProject, Store};
 use system::error::{anyhow, bail, Result};
+
+const DEFAULT_TIME_LIMIT: &str = "4h";
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -32,8 +36,10 @@ pub struct ExperimentPlan {
     pub goal: String,
     pub method: String,
     pub configuration: std::collections::BTreeMap<String, serde_json::Value>,
-    pub allowed_changes: Vec<String>,
-    pub max_runs: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_runs: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_limit: Option<String>,
     pub gyms: Vec<Gym>,
     pub evaluation_suite: String,
     pub input: ModelInput,
@@ -272,15 +278,24 @@ pub fn prepare(
     require_orchestrator(store, owner)?;
     nonempty(&plan.goal, "a goal")?;
     nonempty(&plan.method, "a training method")?;
-    nonempty(&plan.evaluation_suite, "a versioned evaluation suite")?;
-    if plan.max_runs == 0 {
-        bail!("Set a positive maximum number of candidate runs.");
+    let suite = plan.evaluation_suite.as_str();
+    if !EVALUATION_SUITES.contains(&suite) {
+        bail!(
+            "There is no test called {suite}. Choose one of: {}.",
+            EVALUATION_SUITES.join(", ")
+        );
     }
-    let mut changes = std::collections::HashSet::new();
-    for key in &plan.allowed_changes {
-        if !plan.configuration.contains_key(key) || !changes.insert(key) {
-            bail!("Allowed change {key} must name a distinct key in the starting configuration.");
+    for other in in_project(store, &project.id)? {
+        let used = &other.plan.evaluation_suite;
+        if used != suite {
+            bail!("This project's experiments are scored on {used}, so their scores can be compared. Use {used}, or start a new project for {suite}.");
         }
+    }
+    if plan.max_runs == Some(0) {
+        bail!("Set a positive maximum number of candidate runs, or leave it out for no maximum.");
+    }
+    if let Some(limit) = &plan.time_limit {
+        parse_timeout(limit)?;
     }
     if plan.gyms.is_empty() {
         bail!("Choose at least one versioned gym.");
@@ -448,7 +463,7 @@ pub fn check_launch(
         bail!("This experiment's result is already selected. Create a child for further investigation.");
     }
     let plan = plan.ok_or_else(|| {
-        anyhow!("Supply --run-plan with the method, seed and allowed configuration changes.")
+        anyhow!("Supply --run-plan with the method, seed and configuration changes.")
     })?;
     if plan.method != record.plan.method {
         bail!(
@@ -456,11 +471,6 @@ pub fn check_launch(
             record.plan.method,
             plan.method
         );
-    }
-    for key in plan.changes.keys() {
-        if !record.plan.allowed_changes.contains(key) {
-            bail!("Configuration key {key} is outside this experiment's allowed changes.");
-        }
     }
     let previous = RunsDb(store).list_runs_by_experiment(experiment)?;
     require_stopped(store, &previous)?;
@@ -479,16 +489,27 @@ pub fn check_launch(
         {
             bail!("Recovery must use the same run plan and code commit.");
         }
-    } else if record
-        .runs
-        .iter()
-        .filter(|run| run.retry_of.is_none())
-        .count()
-        >= record.plan.max_runs as usize
-    {
-        bail!("This experiment has reached its limit of {} candidate runs. Return the evidence to its orchestrator.", record.plan.max_runs);
+    } else if let Some(limit) = record.plan.max_runs {
+        let candidates = record.runs.iter().filter(|run| run.retry_of.is_none());
+        if candidates.count() >= limit as usize {
+            bail!("This experiment has reached its limit of {limit} candidate runs. Return the evidence to its orchestrator.");
+        }
     }
     Ok(Some(record))
+}
+
+pub fn run_time_limit(record: &Experiment, asked: Option<&str>) -> Result<String> {
+    let limit = record
+        .plan
+        .time_limit
+        .as_deref()
+        .unwrap_or(DEFAULT_TIME_LIMIT);
+    match asked {
+        Some(asked) if parse_timeout(asked)? > parse_timeout(limit)? => {
+            bail!("This experiment's runs may take at most {limit}, set by its orchestrator.")
+        }
+        asked => Ok(asked.unwrap_or(limit).into()),
+    }
 }
 
 pub fn start_final_test(
