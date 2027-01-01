@@ -435,7 +435,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
     const mine = new Set(scopedExperiments.map((experiment) => experiment.id));
     return runs.filter((r) => mine.has(r.experimentId));
   }, [runs, scopedExperiments, effectiveScope]);
-  const climb = useMemo(() => measureClimb(experiments.filter((experiment) => !experiment.archived), runs), [experiments, runs]);
+  const climb = useMemo(() => experiments.some((experiment) => experiment.postTraining) ? null : measureClimb(experiments.filter((experiment) => !experiment.archived), runs), [experiments, runs]);
 
   const [tabHistory, setTabHistory] = useState<RightTab[]>([]);
   const [logSeek, setLogSeek] = useState<(LogSeek & { runId: string; visit: number }) | null>(null);
@@ -1201,6 +1201,16 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
       void router.navigate({ href: taskLocation(owner, mainId, { kind: "side", sessionId }) });
     }
   }, [queryClient, listChatSessionsQuery, projectId, activeSessionId, revealMainChat, focusSideTab, onActiveSessionChange, setPanelWidth, router]);
+
+  const draftInChat = useCallback((sessionId: string, text: string) => {
+    const mainId = mainChatId(queryClient.getQueryData(listChatSessionsQuery(projectId).queryKey) ?? [], sessionId);
+    const key = mainId && mainId !== sessionId ? `side:${sessionId}` : sessionId;
+    const { draft } = workspace.composers.stashOf(key);
+    if (!draft.includes(text)) workspace.composers.edit(key, { draft: draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text });
+    openChat(sessionId);
+    setPanelMax(false);
+    setComposerFocusNonce((nonce) => nonce + 1);
+  }, [queryClient, listChatSessionsQuery, projectId, workspace, openChat]);
 
   const [requestedFocus, setRequestedFocus] = useState<FocusedMessage | null>(null);
   const focusedMessage = destination?.projectId === projectId ? requestedFocus : null;
@@ -2685,6 +2695,7 @@ export default function App({ runtime, projectId, pane }: { runtime: RuntimeInfo
                         openChatFile(path, sessionId ?? undefined, line, exp, ref, intent),
                       )
                     }
+                    onDraftInChat={draftInChat}
                     project={activeProject}
                     view={expTab.view}
                     runs={runs}

@@ -127,7 +127,7 @@ export const galleryFetch: typeof fetch = async (input, init) => {
   if (path === "/api/chat/active-runs") return Response.json(shownRuns(specimen).runs);
   if (path === "/api/compute/hosts") return Response.json(hosts(specimen));
   if (path === "/api/settings/local") return Response.json(local);
-  if (path.endsWith("/experiments")) return Response.json({ experiments: experiments(specimen) });
+  if (path.endsWith("/experiments")) return Response.json({ experiments: experiments(specimen), postTraining: [] });
 
   const [, runId, kind] = /^\/api\/runs\/([^/]+)\/(monitor|diff)$/.exec(path) ?? [];
   const run = specimen.runs.find(({ item }) => item.run.id === runId);

@@ -3,8 +3,7 @@ import { m } from "@/paraglide/messages.js";
 import { ltr } from "@/utils/i18n";
 import { FlaskConical, CircleStop, FolderTree, Terminal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { fmtNumber, type Run } from "@/api/api";
-import type { LocalExperiment } from "@/api/api.gen";
+import { fmtNumber, type ProjectExperiment, type Run } from "@/api/api";
 import { runActive, runDisplay, runStoppable } from "@/utils/runs/runDisplay";
 import { StatusBadge } from "./StatusBadge";
 import { RunTiming } from "./RunTiming";
@@ -13,6 +12,7 @@ import { IconButton, Tooltip } from "@/components/ui";
 import { confirmStop } from "@/utils/runs/confirmStop";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { ArchiveMenu, type ArchiveActions } from "./ArchiveMenu";
+import { PostTrainingSummary } from "./PostTraining";
 import { Rail, type HistoryOrder, type Placed } from "./ExperimentLineage";
 import { buildHistoryNodes, laneCount, layoutChronological, layoutLineage } from "@/utils/runs/experimentLineageModel";
 
@@ -33,12 +33,12 @@ export function ExperimentsTable({
   onCancel,
 }: {
   runs: Run[];
-  experiments: LocalExperiment[];
+  experiments: ProjectExperiment[];
   showLineage: boolean;
   order: HistoryOrder;
   archiveActions: Map<string, ArchiveActions>;
   emptyHint?: string;
-  onOpen: (experiment: LocalExperiment, intent: TabOpenIntent) => void;
+  onOpen: (experiment: ProjectExperiment, intent: TabOpenIntent) => void;
   onOpenLogs: (experimentId: string, runId: string, intent: TabOpenIntent) => void;
   onOpenCode: (experimentId: string, intent: TabOpenIntent) => void;
   onArchive: (id: string, direction: "ancestors" | "descendants" | "only", archived: boolean) => void;
@@ -132,6 +132,7 @@ export function ExperimentsTable({
                 >
                   {experiment.title || experiment.slug}
                 </button>
+                {row.node.postTraining && <PostTrainingSummary summary={row.node.postTraining} className="mt-1" />}
                 {experiment.archived && <span className="text-muted text-xs">{m.tree_archived()}</span>}
               </div>
               {/* Columns when wide; one full-width line under the title when narrow, clear of the actions. */}

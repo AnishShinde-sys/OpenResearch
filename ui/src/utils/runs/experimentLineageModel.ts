@@ -1,9 +1,10 @@
 import {
   backendDetail,
   backendKind,
+  type ProjectExperiment,
   type Run,
 } from "@/api/api";
-import type { LocalExperiment } from "@/api/api.gen";
+import type { LocalExperiment, PlannedRun, Experiment as PostTrainingRecord } from "@/api/api.gen";
 import { runActive, runDisplay } from "./runDisplay";
 import { ltr } from "@/utils/i18n";
 import { m } from "@/paraglide/messages.js";
@@ -12,7 +13,7 @@ export type HistoryStatus = "done" | "failed" | "cancelled" | "lost" | "running"
 
 export interface HistoryNode {
   id: string;
-  experiment: LocalExperiment;
+  experiment: ProjectExperiment;
   parent: HistoryNode | null;
   missingParentId: string | null;
   children: HistoryNode[];
@@ -23,6 +24,13 @@ export interface HistoryNode {
   label: string;
   task: string | null;
   createdAt: number;
+  postTraining: PostTrainingSummary | null;
+}
+
+export interface PostTrainingSummary {
+  method: string;
+  best: { score: number; inputScore: number } | null;
+  outcome: "selected" | "not_selected" | "failed" | null;
 }
 
 export type HistoryGrouping = "task" | "lineage" | "none";
@@ -69,7 +77,28 @@ export function byCreated(a: HistoryNode, b: HistoryNode): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
-export function buildHistoryNodes(experiments: LocalExperiment[], runs: Run[]): HistoryNode[] {
+export function pickingResult({ plan }: PostTrainingRecord, { result }: PlannedRun) {
+  return result?.split === "picking" && result.evaluationSuite === plan.evaluationSuite ? result : null;
+}
+
+function summarizePostTraining(node: HistoryNode, nodes: HistoryNode[]): PostTrainingSummary | null {
+  const record = node.experiment.postTraining;
+  if (!record) return null;
+  const scores = record.runs.flatMap((run) => {
+    const result = pickingResult(record, run);
+    return result ? result.checkpoints.map(({ score }) => ({ score, inputScore: result.inputScore })) : [];
+  });
+  const best = scores.sort((a, b) => b.score - a.score).at(0) ?? null;
+  const startOf = ({ input }: PostTrainingRecord) => JSON.stringify([input.baseModel, input.sourceRunId ?? null, input.checkpointId ?? null]);
+  const finished = node.latestRun !== null && !runActive(node.latestRun.status);
+  let outcome: PostTrainingSummary["outcome"] = null;
+  if (record.selectedRunId) outcome = "selected";
+  else if (finished && !best && node.latestRun?.status === "failed") outcome = "failed";
+  else if (finished && nodes.some(({ experiment: { postTraining: other } }) => other?.selectedRunId && startOf(other) === startOf(record))) outcome = "not_selected";
+  return { method: record.plan.method.toUpperCase(), best, outcome };
+}
+
+export function buildHistoryNodes(experiments: ProjectExperiment[], runs: Run[]): HistoryNode[] {
   const runsByExperiment = new Map<string, Run[]>();
   for (const run of runs) {
     const grouped = runsByExperiment.get(run.experimentId);
@@ -93,6 +122,7 @@ export function buildHistoryNodes(experiments: LocalExperiment[], runs: Run[]): 
       ...splitExperimentTitle(experiment),
       task: experiment.chatSessionId ?? null,
       createdAt: experiment.createdAt,
+      postTraining: null,
     };
   });
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -104,7 +134,10 @@ export function buildHistoryNodes(experiments: LocalExperiment[], runs: Run[]): 
       parent.children.push(node);
     } else if (parentId) node.missingParentId = parentId;
   }
-  for (const node of nodes) node.children.sort(byCreated);
+  for (const node of nodes) {
+    node.children.sort(byCreated);
+    node.postTraining = summarizePostTraining(node, nodes);
+  }
   return nodes;
 }
 
