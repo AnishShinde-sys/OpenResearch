@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   timeAgo,
   type Project,
+  type ProjectExperiment,
   type Run,
 } from "@/api/api";
-import type { LocalExperiment } from "@/api/api.gen";
 import { ExperimentOverview } from "./ExperimentOverview";
 import type { CodeView } from "@/components/files/CodeTab";
 import { LogTerminal } from "./LogTerminal";
@@ -37,21 +37,23 @@ export function DetailDrawer({
   onOpenCode,
   onOpenExperiment,
   onOpenFile,
+  onDraftInChat,
   logSeek = null,
   onLogSeekTaken,
 }: {
-  experiment: LocalExperiment;
-  experiments: LocalExperiment[];
+  experiment: ProjectExperiment;
+  experiments: ProjectExperiment[];
   project: Project;
   view: ExperimentView;
   runs: Run[];
   selectedRunId: string | null;
   onSelectRun: (id: string | null) => void;
-  parentExperiment: LocalExperiment | null;
+  parentExperiment: ProjectExperiment | null;
   onOpenView: (view: ExperimentView, runId: string | undefined, intent: TabOpenIntent) => void;
   onOpenCode: (view: CodeView, intent: TabOpenIntent) => void;
   onOpenExperiment: (id: string, intent: TabOpenIntent) => void;
   onOpenFile: (path: string, sessionId: string | null | undefined, line: number | undefined, exp: string | undefined, ref: string | undefined, intent: TabOpenIntent) => void;
+  onDraftInChat: (sessionId: string, text: string) => void;
   logSeek?: (LogSeek & { runId: string }) | null;
   onLogSeekTaken?: (seek: LogSeek) => void;
 }) {
@@ -66,6 +68,7 @@ export function DetailDrawer({
         lineageNode={node ?? null}
         onOpenExperiment={onOpenExperiment}
         onOpenFile={onOpenFile}
+        onDraftInChat={onDraftInChat}
         experiment={experiment}
         parentExperiment={parentExperiment}
         project={project}
@@ -104,7 +107,7 @@ function TerminalView({
   logSeek,
   onLogSeekTaken,
 }: {
-  experiment: LocalExperiment;
+  experiment: ProjectExperiment;
   expRuns: Run[];
   view: ExperimentView;
   selectedRunId: string | null;

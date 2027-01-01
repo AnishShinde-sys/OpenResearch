@@ -141,6 +141,7 @@ export function projectLiveUpdates(ws: Workspace): LiveEventHandlers {
   const { invalidateFamilies } = ws.invalidation;
   const { listProjectsQuery, listExperimentsQuery, listRunsQuery, listChatShownRunsQuery, getRunMonitorQuery } = ws.queries;
   const scope = ws.workspaceScope();
+  const refreshExperiments = (projectId: string) => invalidateFamilies(["listExperiments"], scope, (query) => query.queryKey[3] === projectId);
   const refreshActivitySoon = coalesce(() => invalidateFamilies(["listProjectActivity"], scope), 100);
 
   return {
@@ -161,8 +162,10 @@ export function projectLiveUpdates(ws: Workspace): LiveEventHandlers {
     "experiment.updated"({ experiment }) {
       refreshActivitySoon();
       const { queryKey } = listExperimentsQuery(experiment.projectId);
+      const old = queryClient.getQueryData(queryKey)?.find((row) => row.id === experiment.id);
       markLiveUpdate(queryClient, queryKey, experiment.id);
-      queryClient.setQueryData(queryKey, (rows) => upsertNewer(rows, experiment));
+      queryClient.setQueryData(queryKey, (rows) => upsertNewer(rows, { ...experiment, postTraining: old?.postTraining }));
+      if (!old || old.postTraining) refreshExperiments(experiment.projectId);
       invalidateFamilies(["getProjectStarterPrompts"], scope, (query) => query.queryKey[3] === experiment.projectId);
       invalidateFamilies(["getExperimentDiff"], scope, (query) => query.queryKey[3] === experiment.id);
       const runs = queryClient.getQueryData(listRunsQuery(experiment.projectId).queryKey) ?? [];
@@ -174,6 +177,8 @@ export function projectLiveUpdates(ws: Workspace): LiveEventHandlers {
       const old = queryClient.getQueryData(queryKey)?.find((row) => row.id === run.id);
       markLiveUpdate(queryClient, queryKey, run.id);
       queryClient.setQueryData(queryKey, (rows) => upsertNewer(rows, run));
+      const experiment = queryClient.getQueryData(listExperimentsQuery(run.projectId).queryKey)?.find((row) => row.id === run.experimentId);
+      if (experiment?.postTraining && old?.status !== run.status) refreshExperiments(run.projectId);
       if (old?.commitSha === run.commitSha) return;
       invalidateFamilies(["getRunDiff"], scope, (query) => query.queryKey[3] === run.id);
       invalidateFamilies(["getExperimentDiff"], scope, (query) => query.queryKey[3] === run.experimentId);

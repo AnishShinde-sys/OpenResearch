@@ -6,6 +6,7 @@ import { statusLabel } from "@/utils/runs/runText";
 import { getLocale } from "@/paraglide/runtime.js";
 import { m } from "@/paraglide/messages.js";
 import { tabOpenGestureHandlers, type TabOpenIntent } from "@/utils/tabPreview";
+import { PostTrainingSummary } from "./PostTraining";
 import { ancestorsOf, laneCount, shortName, type HistoryNode, type HistoryRow, type HistoryStatus } from "@/utils/runs/experimentLineageModel";
 
 export type HistoryOrder = "lineage" | "oldest" | "newest";
@@ -198,7 +199,10 @@ function LineageStep({ node, current, onSelect }: { node: HistoryNode; current?:
     >
       <StatusLabel status={node.status} run={node.latestRun} word={false} size={11} />
       {node.code && <span className="w-7 shrink-0 font-mono text-xs text-subtext">{node.code}</span>}
-      <span className={`min-w-0 flex-1 truncate text-sm text-text ${current ? "font-medium" : ""}`}>{node.label}</span>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-sm text-text ${current ? "font-medium" : ""}`}>{node.label}</span>
+        {node.postTraining && <PostTrainingSummary summary={node.postTraining} />}
+      </span>
       <When ms={node.createdAt} />
     </button>
   );

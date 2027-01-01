@@ -5,7 +5,7 @@ import { output } from '../src/api.ts'
 import { BASE_SCORE, startTinker } from '../src/fake-tinker.ts'
 import { type Orx, startOrx } from '../src/orx.ts'
 import { present } from '../src/shape.ts'
-import { chatState, expect, send, test as base } from '../src/test.ts'
+import { chatState, composer, expect, send, test as base } from '../src/test.ts'
 
 const test = base.extend<object, { orx: Orx }>({
   orx: [
@@ -35,6 +35,7 @@ const plan = (method = 'sft', maxRuns = 2) => ({
   evaluationSuite: 'cross-gym-dev-v1',
   input: { type: 'base', model: 'test-model-v1' },
 })
+const SCORES: Record<string, number> = { Baseline: 52, Approach: 58, Abandoned: 49, Backtrack: 63 }
 const candidate = (method = 'sft', seed = 1) => ({ method, seed, changes: { learningRate: 0.002 } })
 
 test('one worker compares constrained runs and selected results support multi-gym branching and backtracking', async ({ page, project, agent, orx, runs: execution }) => {
@@ -68,6 +69,7 @@ test('one worker compares constrained runs and selected results support multi-gy
       await output('experiments.create', created)
     }
     const current = await experiment(title)
+    const score = present(SCORES[title], title)
     const runPlan = path.join(orx.root, `${title}.json`)
     writeFileSync(runPlan, JSON.stringify(candidate(method)))
     const task = `Compare candidates for ${title}.`
@@ -75,7 +77,7 @@ test('one worker compares constrained runs and selected results support multi-gy
       'set -e',
       `test "$(git branch --show-current)" = '${current.branchName}'`,
       `printf '${title.toLowerCase()}\\n' >> lineage.txt`,
-      `cat > save.sh <<'EOF'\n${save('$(tail -n 1 lineage.txt)', 52)}\n${forge}\nEOF`,
+      `cat > save.sh <<'EOF'\n${save('$(tail -n 1 lineage.txt)', score)}\n${forge}\nEOF`,
       `git add lineage.txt save.sh && git commit -qm 'Implement ${title}'`,
       `orx exp run ${current.id} --backend tinker --run-plan ${runPlan}`,
     ]
@@ -110,8 +112,8 @@ test('one worker compares constrained runs and selected results support multi-gy
     expect(record.runs[0]?.result).toEqual({
       evaluationSuite: 'cross-gym-dev-v1',
       split: 'picking',
-      inputScore: title === 'Baseline' ? BASE_SCORE : 0.52,
-      checkpoints: [{ id: `cp-${title.toLowerCase()}`, statePath: `tinker://e2e/weights/${title.toLowerCase()}-52`, score: 0.52 }],
+      inputScore: title === 'Baseline' ? BASE_SCORE : present(SCORES[parent.title ?? ''], 'parent score') / 100,
+      checkpoints: [{ id: `cp-${title.toLowerCase()}`, statePath: `tinker://e2e/weights/${title.toLowerCase()}-${score}`, score: score / 100 }],
     })
     if (title !== 'Baseline') {
       const reads = async (route: string) => (await page.request.get(`${orx.url}${route}`, { headers: headers(worker) })).status()
@@ -134,7 +136,7 @@ test('one worker compares constrained runs and selected results support multi-gy
       }
       const secondPlan = path.join(orx.root, 'second.json')
       writeFileSync(secondPlan, JSON.stringify(candidate('sft', 2)))
-      agent.script('Try the second SFT candidate.', [{ run: `set -e\nprintf 'second-candidate\\n' >> lineage.txt\ngit add lineage.txt && git commit -qm 'Second candidate'\norx exp run ${current.id} --backend tinker --run-plan ${secondPlan}` }, { say: 'Second candidate submitted.' }])
+      agent.script('Try the second SFT candidate.', [{ run: `set -e\nprintf 'second-candidate\\n' >> lineage.txt\nsed -i.bak 's/-52/-47/' save.sh\ngit add lineage.txt save.sh && git commit -qm 'Second candidate'\norx exp run ${current.id} --backend tinker --run-plan ${secondPlan}` }, { say: 'Second candidate submitted.' }])
       agent.script('Second candidate submitted.', [{ say: 'Second submission received.' }])
       agent.script('finished with status **done**', [{ say: 'First candidate is preferable.' }])
       agent.script('First candidate is preferable.', [{ say: 'Comparison received.' }])
@@ -154,6 +156,7 @@ test('one worker compares constrained runs and selected results support multi-gy
       expect(workerSelects.status()).toBe(400)
       expect(await workerSelects.text()).toContain('Only this experiment')
     }
+    if (title === 'Abandoned') continue
     const select = await page.request.post(`${orx.url}/api/experiments/${current.id}/post-training/select`, { headers: headers(owner), data: { runId: selected.id, checkpointId: `cp-${title.toLowerCase()}` } })
     await output('experiments.selectPostTrainingRun', select)
     expect((await status(current.id)).selectedRunId).toBe(selected.id)
@@ -166,11 +169,13 @@ test('one worker compares constrained runs and selected results support multi-gy
     data: { title: 'Revisit', parent: baseline.id, postTraining: { ...plan('sft', 1), input: { type: 'checkpoint', experiment: baseline.id, run: second.runId, checkpoint: 'cp-second-candidate' } } },
   })
   const { experiment: revisit } = await output('experiments.create', revisited)
-  expect((await status(revisit.id)).input).toMatchObject({ checkpointId: 'cp-second-candidate', checkpointPath: 'tinker://e2e/weights/second-candidate-52', sourceRunId: second.runId })
+  expect((await status(revisit.id)).input).toMatchObject({ checkpointId: 'cp-second-candidate', checkpointPath: 'tinker://e2e/weights/second-candidate-47', sourceRunId: second.runId })
   const finalTest = (chat: string, id: string) => page.request.post(`${orx.url}/api/runs`, { headers: headers(chat), data: { experimentId: id, backend: 'tinker', finalTest: true } })
   expect((await finalTest(present(workers[3], 'worker'), (await experiment('Backtrack')).id)).status()).toBe(400)
+  agent.script('finished with status **done**', [{ say: 'Final test received.' }])
   expect((await finalTest(owner, (await experiment('Backtrack')).id)).ok()).toBe(true)
-  await expect.poll(async () => (await status((await experiment('Backtrack')).id)).finalTest?.score, { timeout: 30_000 }).toBe(0.52)
+  await expect.poll(async () => (await status((await experiment('Backtrack')).id)).finalTest?.score, { timeout: 30_000 }).toBe(0.63)
+  await expect(page.getByText('Final test received.', { exact: true })).toBeVisible({ timeout: 30_000 })
   const again = await finalTest(owner, baseline.id)
   expect(again.status()).toBe(400)
   expect(await again.text()).toContain('already been used')
@@ -191,6 +196,24 @@ test('one worker compares constrained runs and selected results support multi-gy
   const closed = await page.request.post(`${orx.url}/api/runs`, { headers: headers(present(workers[0], 'baseline worker')), data: { experimentId: baseline.id, backend: 'tinker', postTrainingRun: candidate() } })
   expect(closed.status()).toBe(400)
   expect(await closed.text()).toContain('already selected')
+
+  await test.step('the tree shows what worked, and an earlier checkpoint can be continued from', async () => {
+    await page.reload()
+    await page.getByRole('button', { name: 'New tab' }).click()
+    await page.getByRole('menuitem', { name: 'Progress' }).click()
+    const row = (title: string) => page.getByRole('list', { name: 'Experiments' }).getByRole('listitem').filter({ has: page.getByRole('button', { name: title, exact: true }) })
+    for (const [title, method, score, change, outcome] of [['Baseline', 'SFT', '52%', '+12', 'Selected'], ['Approach', 'SFT', '58%', '+6', 'Selected'], ['Abandoned', 'GRPO', '49%', '-9', 'Not selected'], ['Backtrack', 'SFT', '63%', '+5', 'Selected']] as const) {
+      for (const text of [method, score, change]) await expect(row(title)).toContainText(text)
+      await expect(row(title).getByText(outcome, { exact: true })).toBeVisible()
+    }
+    await expect(row('Revisit')).not.toContainText('%')
+    await row('Backtrack').getByRole('button', { name: 'Backtrack', exact: true }).click()
+    await expect(page.getByText('Final test score')).toBeVisible()
+    await page.getByRole('button', { name: 'Progress', exact: true }).click()
+    await row('Baseline').getByRole('button', { name: 'Baseline', exact: true }).click()
+    await page.getByRole('button', { name: /^Continue from here: checkpoint .*cp-second-candidate.*, run .*2/ }).click()
+    await expect(composer(page)).toHaveText(`Start a new experiment from checkpoint cp-second-candidate, saved by run ${second.runId} of experiment ${baseline.id}.`)
+  })
 })
 
 test('an orchestrator authorizes recovery of an unchanged run without consuming another candidate', async ({ page, project, agent, orx, runs: execution }) => {

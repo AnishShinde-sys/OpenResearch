@@ -42,6 +42,8 @@ import {
 
 
 import type {
+  Experiment as PostTrainingRecord,
+  LocalExperiment,
   StoredAgentSelection,
   SidebarCard as GeneratedSidebarCard,
   Contact,
@@ -209,6 +211,8 @@ export type AlphaXivFolder = AlphaXivFolders[number];
 export type AlphaXivPaper = AlphaXivPage["papers"][number];
 export type SidebarChatCursor = SidebarCursor;
 export type FoundProvider = NonNullable<Harness["foundProviders"]>[number];
+export type ProjectExperiment = LocalExperiment & { postTraining?: PostTrainingRecord };
+
 export type SessionExperiment = Omit<SessionExperimentRow, "currentRun"> & {
   currentRun: (Omit<SessionCurrentRun, keyof RunProjections> & RunProjections) | null;
 };
@@ -1182,7 +1186,10 @@ export function createApi(
     });
 
   const listExperiments = (projectId: string, signal?: AbortSignal) =>
-    call("experiments.list", { id: projectId }, null, signal).then((r) => r.experiments);
+    call("experiments.list", { id: projectId }, null, signal).then((r): ProjectExperiment[] => {
+      const records = new Map(r.postTraining.map((record) => [record.experimentId, record]));
+      return r.experiments.map((experiment) => ({ ...experiment, postTraining: records.get(experiment.id) }));
+    });
 
   const getSessionExperiments = (sessionId: string, signal?: AbortSignal) =>
     call("chats.experiments", { id: sessionId }, null, signal).then((r) => r.experiments.map((row): SessionExperiment => ({

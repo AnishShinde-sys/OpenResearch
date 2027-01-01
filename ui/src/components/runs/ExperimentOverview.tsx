@@ -14,9 +14,9 @@ import { useEffect, useRef } from "react";
 import {
   timeAgo,
   type Project,
+  type ProjectExperiment,
   type Run,
 } from "@/api/api";
-import type { LocalExperiment } from "@/api/api.gen";
 import { autoDir, fmtNumber, ltr } from "@/utils/i18n";
 import { capitalized } from "@/utils/runs/monitor/words";
 import { noticeRun, runActive, runDisplay, runDuration, runResult } from "@/utils/runs/runDisplay";
@@ -32,6 +32,7 @@ import { RunPage, WatchSection } from "./RunPage";
 import { historySentence } from "@/utils/runs/monitor/model";
 import { StatusBadge } from "./StatusBadge";
 import { Button, Tooltip } from "@/components/ui";
+import { PostTrainingDetails } from "./PostTraining";
 import { ExperimentLineage } from "./ExperimentLineage";
 import type { HistoryNode } from "@/utils/runs/experimentLineageModel";
 
@@ -56,6 +57,7 @@ export function ExperimentOverview({
   lineageNode,
   onOpenExperiment,
   onOpenFile,
+  onDraftInChat,
   parentExperiment,
   project,
   runs,
@@ -66,11 +68,12 @@ export function ExperimentOverview({
   onOpenCode,
   onOpenDiff,
 }: {
-  experiment: LocalExperiment;
+  experiment: ProjectExperiment;
   lineageNode: HistoryNode | null;
   onOpenExperiment: (id: string, intent: TabOpenIntent) => void;
   onOpenFile: (path: string, sessionId: string | null | undefined, line: number | undefined, exp: string | undefined, ref: string | undefined, intent: TabOpenIntent) => void;
-  parentExperiment: LocalExperiment | null;
+  onDraftInChat: (sessionId: string, text: string) => void;
+  parentExperiment: ProjectExperiment | null;
   project: Project;
   runs: Run[];
   selectedRunId?: string | null;
@@ -164,6 +167,19 @@ export function ExperimentOverview({
           <section className="experiment-overview-section mt-5.5 pt-4.5 border-t border-t-border-variant [&_h2]:mt-0 [&_h2]:mx-0 [&_h2]:mb-3.5 [&_h2]:text-text [&_h2]:text-sm [&_h2]:font-semibold overview-description [&_.md]:text-text [&_.md]:leading-relaxed">
             <h2>{m.experiment_overview_description()}</h2>
             <Md text={experiment.description} onOpenFile={openFile} />
+          </section>
+        )}
+
+        {experiment.postTraining && (
+          <section className={`${EXPERIMENT_OVERVIEW_SECTION_CLASS_NAME} @container`}>
+            <PostTrainingDetails
+              record={experiment.postTraining}
+              runs={runs}
+              source={parentExperiment}
+              chatDeleted={sessions?.every((session) => session.id !== experiment.postTraining?.orchestratorChatId) ?? false}
+              onOpenExperiment={onOpenExperiment}
+              onDraftInChat={onDraftInChat}
+            />
           </section>
         )}
 
