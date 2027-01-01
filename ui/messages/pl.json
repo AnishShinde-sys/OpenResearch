@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "Najlepszy wynik w teście wyboru. Na początku: {score}.",
   "posttrain_heading": "Trening",
   "posttrain_goal": "Cel",
+  "posttrain_notes": "Notatki",
   "posttrain_method": "Metoda",
   "posttrain_started_from": "Punkt startowy",
   "posttrain_checkpoint": "Checkpoint {name}",

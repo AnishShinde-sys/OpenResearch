@@ -4,7 +4,7 @@ import {
   type ProjectExperiment,
   type Run,
 } from "@/api/api";
-import type { LocalExperiment, PlannedRun, Experiment as PostTrainingRecord } from "@/api/api.gen";
+import type { LocalExperiment, TrainingRun, Experiment as PostTrainingRecord } from "@/api/api.gen";
 import { runActive, runDisplay } from "./runDisplay";
 import { ltr } from "@/utils/i18n";
 import { m } from "@/paraglide/messages.js";
@@ -28,7 +28,8 @@ export interface HistoryNode {
 }
 
 export interface PostTrainingSummary {
-  method: string;
+  method: string | null;
+  test: string | null;
   best: { score: number; inputScore: number } | null;
   outcome: "selected" | "not_selected" | "failed" | null;
 }
@@ -77,16 +78,18 @@ export function byCreated(a: HistoryNode, b: HistoryNode): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
-export function pickingResult({ plan }: PostTrainingRecord, { result }: PlannedRun) {
-  return result?.split === "picking" && result.evaluationSuite === plan.evaluationSuite ? result : null;
+export function pickingResult({ result }: TrainingRun) {
+  return result?.split === "picking" ? result : null;
 }
 
 function summarizePostTraining(node: HistoryNode, nodes: HistoryNode[]): PostTrainingSummary | null {
   const record = node.experiment.postTraining;
   if (!record) return null;
   const scores = record.runs.flatMap((run) => {
-    const result = pickingResult(record, run);
-    return result ? result.checkpoints.map(({ score }) => ({ score, inputScore: result.inputScore })) : [];
+    const result = pickingResult(run);
+    const inputScore = result?.inputScore;
+    if (!result || typeof inputScore !== "number") return [];
+    return result.checkpoints.flatMap(({ score }) => typeof score === "number" ? [{ score, inputScore }] : []);
   });
   const best = scores.sort((a, b) => b.score - a.score).at(0) ?? null;
   const startOf = ({ input }: PostTrainingRecord) => JSON.stringify([input.baseModel, input.sourceRunId ?? null, input.checkpointId ?? null]);
@@ -95,7 +98,8 @@ function summarizePostTraining(node: HistoryNode, nodes: HistoryNode[]): PostTra
   if (record.selectedRunId) outcome = "selected";
   else if (finished && !best && node.latestRun?.status === "failed") outcome = "failed";
   else if (finished && nodes.some(({ experiment: { postTraining: other } }) => other?.selectedRunId && startOf(other) === startOf(record))) outcome = "not_selected";
-  return { method: record.plan.method.toUpperCase(), best, outcome };
+  const tests = new Set(nodes.flatMap(({ experiment: { postTraining: other } }) => other?.plan.test ?? []));
+  return { method: record.plan.method?.toUpperCase() ?? null, test: tests.size > 1 ? record.plan.test ?? null : null, best, outcome };
 }
 
 export function buildHistoryNodes(experiments: ProjectExperiment[], runs: Run[]): HistoryNode[] {

@@ -1294,7 +1294,7 @@ async fn send(state: &Cx, caller: &StoredChatSession, args: &SendArgs) -> Result
     let written = required(&args.message, "message")?;
     let expanded = match runs::post_training::worker_assignment(&store, &caller.id)? {
         Some(assigned) if assigned.orchestrator_chat_id != target.id => {
-            bail!("A post-training worker can message only its orchestrator.")
+            bail!("A training worker can message only its orchestrator.")
         }
         Some(_) => written.to_string(),
         None => delegation::expand_refs(&store, written)?,
@@ -1738,11 +1738,10 @@ async fn propose_swarm(state: &Cx, caller: &StoredChatSession, args: &Value) -> 
 
 async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) -> Result<String> {
     let store = Store::open()?;
-    runs::post_training::require_orchestrator(&store, &caller.id)?;
+    runs::post_training::require_orchestrator(&store, Some(&caller.id))?;
     let trial_experiment = match trimmed(&args.experiment_id) {
         Some(id) => {
             let experiment = runs::resolve::resolve_experiment(&store, id)?;
-            runs::post_training::owned(&store, &experiment.id, Some(&caller.id))?;
             if experiment.project_id != caller.project_id {
                 bail!("The experiment must belong to this chat's project.");
             }
@@ -1768,13 +1767,10 @@ async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) ->
         .as_deref()
         .or_else(|| trimmed(&args.client_request_id));
     let id = delegation::started_chat_id(caller, request);
+    if let Some(experiment) = &trial_experiment {
+        runs::post_training::require_free_for(&store, &experiment.id, &id)?;
+    }
     if request.is_some() && turns::Turns::latest_turn(&store, &id)?.is_some() {
-        if let Some(experiment) = &trial_experiment {
-            let record = runs::post_training::owned(&store, &experiment.id, Some(&caller.id))?;
-            if record.worker_chat_id.as_deref() != Some(id.as_str()) {
-                bail!("The worker request key belongs to an existing chat. This experiment requires a fresh worker.");
-            }
-        }
         return Ok(format!(
             "Already started chat `{id}` for this clientRequestId."
         ));
@@ -1882,7 +1878,7 @@ async fn delegate(state: &Cx, caller: &StoredChatSession, args: DelegateArgs) ->
             Some(&directory),
             &["checkout", "--quiet", &experiment.branch_name],
         )?;
-        task.push_str(&format!("\n\nPost-training assignment (fixed by your orchestrator):\n{}\n\nYour worktree is on the experiment branch. Run candidates within this experiment's method, allowed configuration changes and run limit using `orx exp run {} --run-plan FILE`. Every candidate starts from the fixed model input. Compare the evidence and recommend a result to your orchestrator; it selects the result, creates new experiments and authorizes recovery attempts.", serde_json::to_string_pretty(&trial)?, experiment.id));
+        task.push_str(&format!("\n\nYour experiment:\n{}\n\nYour worktree is on its branch. Write whatever code you want: `{}` is what a run starts. Commit, then launch with `orx exp run {} --note \"what this run tries\"`, as often as you need. OpenResearch keeps every checkpoint you list and scores it itself. Read `orx skill experiment-runs/post-training` first. Report what you found, including what failed, to the chat that started you.", serde_json::to_string_pretty(&trial)?, experiment.run_command, experiment.id));
     }
     state.chat.emit_session(Some(child.clone())).await;
     let sent = state
@@ -2088,7 +2084,7 @@ async fn chats(state: &Cx, caller: &StoredChatSession, args: &ChatsArgs) -> Resu
     let activity = Activity::read(state).await?;
     let store = Store::open()?;
     if runs::post_training::worker_assignment(&store, &caller.id)?.is_some() {
-        bail!("A post-training worker cannot browse other chats. Its assignment holds everything its orchestrator chose to share.");
+        bail!("A training worker cannot browse other chats. Its assignment holds everything its orchestrator chose to share.");
     }
     let listing = Listing {
         activity,
@@ -2403,7 +2399,7 @@ fn chat_ids(ids: &[String]) -> Result<Vec<String>> {
 fn visible_chat(store: &Store, caller: &str, id: &str) -> Result<StoredChatSession> {
     let target = chat(store, id)?;
     if target.id != caller && runs::post_training::worker_assignment(store, caller)?.is_some() {
-        bail!("A post-training worker can read only its own chat.");
+        bail!("A training worker can read only its own chat.");
     }
     Ok(target)
 }

@@ -429,7 +429,7 @@ pub struct CreateExperimentReq {
     #[serde(default)]
     pub baseline: bool,
     pub run_command: Option<String>,
-    pub post_training: Option<crate::post_training::ExperimentPlan>,
+    pub training: Option<crate::post_training::TrainingRequest>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -470,7 +470,7 @@ impl Command for CreateExperiment {
             let project = crate::resolve::resolve_project(&store, &id)?;
             let _admission = host.admit(Admit::Project(&project.id))?;
             if let Some(chat) = &chat {
-                crate::post_training::require_orchestrator(&store, chat).map_err(refused)?;
+                crate::post_training::require_orchestrator(&store, Some(chat)).map_err(refused)?;
             }
             let parent = match &req.parent {
                 Some(parent_id) => Some(RunsDb(&store).get_local_experiment(parent_id)?.ok_or_else(|| {
@@ -479,34 +479,25 @@ impl Command for CreateExperiment {
                         project.id
                     ))
                 })?),
-                None if req.baseline => None,
+                None if req.baseline || req.training.is_some() => None,
                 None => crate::experiments::project_root(&store, &project.id)?,
             };
-            let post_training = match req.post_training {
-                Some(plan) => {
-                    let owner = chat.as_deref().ok_or_else(|| bad_request("Create post-training experiments from the orchestrator chat."))?;
+            let training = req.training.is_some();
+            let (parent, post_training) = match req.training {
+                Some(request) => {
+                    let owner = chat.as_deref().ok_or_else(|| bad_request("Ask for a training experiment in a chat, so its results have somewhere to go."))?;
                     let session = owners.chats.get_chat_session(&store, owner)?
-                        .ok_or_else(|| bad_request("The orchestrator chat no longer exists."))?;
+                        .ok_or_else(|| bad_request("The chat that asked for this experiment no longer exists."))?;
                     if session.project_id != project.id {
-                        return Err(bad_request("The orchestrator must belong to this project."));
+                        return Err(bad_request("This chat belongs to another project."));
                     }
-                    let prepared = crate::post_training::prepare(&store, &project, parent.as_ref(), owner, plan).map_err(refused)?;
-                    if let Some(path) = &prepared.input.checkpoint_path {
-                        tokio::runtime::Handle::current()
-                            .block_on(compute::jobs::tinker::verify_checkpoint(path, &prepared.input.base_model))
-                            .map_err(refused)?;
-                    }
-                    Some(prepared)
+                    let started = crate::post_training::prepare(&store, &project, parent, req.baseline, owner, request).map_err(refused)?;
+                    tokio::runtime::Handle::current().block_on(verify(&started.record.input))?;
+                    (started.parent, Some(started.record))
                 }
-                None => {
-                    if let Some(parent) = &parent {
-                        if crate::post_training::get(&store, &parent.id)?.is_some() {
-                            return Err(bad_request("A child of a post-training experiment needs its own explicit experiment plan."));
-                        }
-                    }
-                    None
-                }
+                None => (parent, None),
             };
+            let test = post_training.as_ref().and_then(|record| record.plan.test.clone());
             let experiment = crate::experiments::create_experiment(
                 &store,
                 &project,
@@ -518,6 +509,12 @@ impl Command for CreateExperiment {
             )
             .map_err(refused)?;
             let mut warnings = Vec::new();
+            if training {
+                warnings.push(match test {
+                    Some(test) => format!("Scored on {test}."),
+                    None => "No test chosen, so its checkpoints will have no scores. Use --test to choose one.".into(),
+                });
+            }
             if project.github_enabled() {
                 if let Err(error) = Repo::open(&project.repo_path).publish(
                     &experiment.branch_name,
@@ -536,12 +533,21 @@ impl Command for CreateExperiment {
             );
             Ok(CreatedExperiment {
                 experiment,
-                defaulted_parent: req.parent.is_none() && parent.is_some(),
+                defaulted_parent: !training && req.parent.is_none() && parent.is_some(),
                 warnings,
                 repo: project.repo_path,
             })
         })
         .await
+    }
+}
+
+async fn verify(source: &crate::post_training::ModelSource) -> Result<(), ApiError> {
+    match &source.checkpoint_path {
+        Some(path) => compute::jobs::tinker::verify_checkpoint(path, &source.base_model)
+            .await
+            .map_err(refused),
+        None => Ok(()),
     }
 }
 

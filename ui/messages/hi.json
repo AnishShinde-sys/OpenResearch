@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "चयन टेस्ट का सबसे अच्छा स्कोर। शुरुआत में: {score}।",
   "posttrain_heading": "ट्रेनिंग",
   "posttrain_goal": "लक्ष्य",
+  "posttrain_notes": "नोट्स",
   "posttrain_method": "तरीका",
   "posttrain_started_from": "शुरुआत कहाँ से",
   "posttrain_checkpoint": "चेकपॉइंट {name}",

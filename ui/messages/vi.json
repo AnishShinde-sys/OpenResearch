@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "Điểm tốt nhất trong bài kiểm tra chọn. Ban đầu: {score}.",
   "posttrain_heading": "Huấn luyện",
   "posttrain_goal": "Mục tiêu",
+  "posttrain_notes": "Ghi chú",
   "posttrain_method": "Phương pháp",
   "posttrain_started_from": "Bắt đầu từ",
   "posttrain_checkpoint": "Checkpoint {name}",

@@ -34,5 +34,5 @@ only when the researcher has agreed to it.
 
 `TINKER_API_KEY` comes from the environment. Never print or commit it.
 Read `orx-compute/references/tinker.md` before launching, and
-`orx-experiment-runs/references/post-training.md` when the experiment has a
-post-training plan.
+`orx-experiment-runs/references/post-training.md` when the experiment trains a
+model.

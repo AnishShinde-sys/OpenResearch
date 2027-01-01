@@ -174,7 +174,7 @@ fn refuse_outside_assignment(
     let refusal = || {
         ApiError(
             StatusCode::FORBIDDEN,
-            "A post-training worker can see only its own experiment, runs and chat.".into(),
+            "A training worker can see only its own experiment, runs and chat.".into(),
         )
     };
     let own_run = |id: &str| -> std::result::Result<bool, ApiError> {

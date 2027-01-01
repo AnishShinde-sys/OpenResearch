@@ -27,44 +27,22 @@ fn saved_run_env(run: &compute::StoredRun) -> Result<std::collections::HashMap<S
         .and_then(|store| {
             let mut env = projects::env::saved(&store, &run.project_id)?;
             if let Some(trial) = crate::post_training::get(&store, &run.experiment_id)? {
-                if trial.is_final_test(&run.id) {
-                    env.insert("ORX_POSTTRAIN_SPLIT".into(), "final".into());
-                    env.insert(
-                        "ORX_POSTTRAIN_PLAN".into(),
-                        serde_json::to_string(&trial.plan)?,
-                    );
-                    env.insert(
-                        "ORX_POSTTRAIN_INPUT".into(),
-                        serde_json::to_string(&trial.selected_source()?)?,
-                    );
-                    return Ok(env);
+                let (split, input) = match &trial.final_test {
+                    Some(test) if test.run_id == run.id => ("final", trial.source(&test.picked)?),
+                    _ => ("picking", trial.input.clone()),
+                };
+                env.insert("ORX_POSTTRAIN_SPLIT".into(), split.into());
+                env.insert("ORX_POSTTRAIN_GOAL".into(), trial.plan.goal.clone());
+                env.insert("ORX_POSTTRAIN_INPUT".into(), serde_json::to_string(&input)?);
+                if let Some(test) = &trial.plan.test {
+                    env.insert("ORX_POSTTRAIN_TEST".into(), test.clone());
+                    if let Some(file) = crate::post_training::test_file(&store, test) {
+                        env.insert(
+                            "ORX_POSTTRAIN_TEST_FILE".into(),
+                            file.to_string_lossy().into_owned(),
+                        );
+                    }
                 }
-                env.insert("ORX_POSTTRAIN_SPLIT".into(), "picking".into());
-                let planned = trial
-                    .runs
-                    .iter()
-                    .find(|planned| planned.run_id == run.id)
-                    .with_context(|| {
-                        format!("Run {} has no recorded post-training plan.", run.id)
-                    })?;
-                let mut configuration = trial.plan.configuration.clone();
-                configuration.extend(planned.plan.changes.clone());
-                env.insert(
-                    "ORX_POSTTRAIN_RUN".into(),
-                    serde_json::to_string(&planned.plan)?,
-                );
-                env.insert(
-                    "ORX_POSTTRAIN_CONFIG".into(),
-                    serde_json::to_string(&configuration)?,
-                );
-                env.insert(
-                    "ORX_POSTTRAIN_PLAN".into(),
-                    serde_json::to_string(&trial.plan)?,
-                );
-                env.insert(
-                    "ORX_POSTTRAIN_INPUT".into(),
-                    serde_json::to_string(&trial.input)?,
-                );
             }
             Ok(env)
         })

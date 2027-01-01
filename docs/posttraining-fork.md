@@ -6,7 +6,7 @@ The immediate goal is reliable experiment machinery: start from known code, run 
 
 | Question | What the source implements | Consequence for this fork |
 | --- | --- | --- |
-| Are fresh workers already available? | `delegate` creates a separate chat with an explicit task. Existing chats can receive follow-up messages. See `crates/chats/src/commands/tools.rs` and `crates/chats/src/delegation.rs`. | Assign one fresh worker per bounded post-training experiment. It compares multiple in-scope candidates; new goals/methods belong to new experiments. |
+| Are fresh workers already available? | `delegate` creates a separate chat with an explicit task. Existing chats can receive follow-up messages. See `crates/chats/src/commands/tools.rs` and `crates/chats/src/delegation.rs`. | Give a training experiment one fresh worker, which may try as many runs as it needs. |
 | Does a fresh worker have separate files? | Delegates default to a shared worktree. `worktree: own` creates a worktree from the project baseline, not the caller's current experiment. See `crates/projects/src/git.rs`. | Post-training delegation automatically creates a separate worktree on the experiment branch. A worktree is not a security sandbox. |
 | What does one parent mean? | An experiment stores one `parent_experiment_id`. Creating a child branches from the parent's current Git branch. Moving an experiment changes its displayed parent without rewriting Git history. See `crates/runs/src/experiments.rs`. | Keep the experiment tree for organization. It cannot by itself establish exact code ancestry, model ancestry, or all evidence used. |
 | Are exact code versions recorded? | Runs have `commit_sha`, exposed as `commitSha`. See `crates/runs/src/run.rs` and `ui/src/api/api.gen.ts`. | Reuse run records. A parent experiment's branch can advance, so selecting an old run is different from selecting its experiment. |
@@ -23,19 +23,15 @@ The fork keeps upstream's checks and uses GitHub-hosted runners when it is outsi
 
 The API now rejects a request that specifies both `baseline` and `parent`, matching the CLI's existing mutual exclusion. Its regression check verifies the error and absence of an extra experiment or branch.
 
-## Bounded experiment ownership
+## Training experiments
 
-The fork now adds optional `postTraining` plans to existing experiments. It reuses the experiment tree, chat/delegate owner, SQLite store and run engine. A new additive table stores the immutable scope, worker binding, declared candidate plans, recovery decisions and selected output. Existing ordinary projects keep their behavior; no second scheduler, service or database owner is added.
+The researcher talks to one chat. It starts experiments, hands them to fresh workers or runs them itself, and builds on any checkpoint. An experiment needs a goal and a starting model. Four rules are enforced: training code cannot score itself, the final test stays separate, every run has a time limit, and history is never overwritten.
 
-The accepted workflow is an SFT experiment with one fresh worker that tries several SFT configurations or seeds. The orchestrator fixes the goal, method, starting configuration, gyms, test and input model, and may set a candidate limit or a time limit. The worker writes its own training code and may change any setting; each run records what it declared and its commit. Launch checks reject a different declared method, an unassigned worker, overlapping runs or an exhausted candidate limit. Admission and recording happen in the same database transaction, including consumption of recovery authorization. Worker proposals and comparisons return through existing chat notifications.
+An earlier version also fixed each experiment's method, settings, data and test, asked for a form before every run, closed an experiment once a result was picked, and needed permission to repeat a failed run. Those checks constrained the research without protecting any of the four rules, so they are gone. Migration `0012_post_training_notes` keeps what they recorded as notes on the old experiments and runs.
 
-The worker recommends a result. The orchestrator selects a completed run, sealing the experiment, and optionally records the adapter's opaque checkpoint handle. The selected run can be earlier than the latest candidate. Children start from its recorded commit; their checkpoint source is independently resolved from a selected experiment result. New children permit multi-gym continuation and backtracking without modifying rejected branches. Individual experiment deletion and reparenting are refused for these records; whole-project deletion retains its existing meaning.
+The records extend OpenResearch's own experiments, chats, store and run engine. There is no second scheduler, service or database.
 
-Recovery attempts preserve the candidate plan and commit, need an explicit owner decision, and retain separate execution records linked to the prior attempt. They do not consume another candidate slot. A new scientific candidate uses another slot. The supervisor's existing internal transport/submission retries remain unchanged.
-
-This design replaces the proposed one-planned-run rule: that rule made useful within-method comparisons unnecessarily cumbersome. Leaving everything as prompts would be smaller but would not enforce ownership or declared scope. A separate orchestration service would duplicate existing state owners. The chosen addition keeps the durable workflow in OpenResearch and leaves provider enforcement to the training adapter.
-
-See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for the CLI and plan contracts. `e2e/tests/post-training.spec.ts` exercises two SFT candidates, undeclared settings, optional candidate limits, selection of an earlier run, different-method child experiments, multi-gym branching/backtracking, persisted ownership and explicit recovery. The scripted test outputs are machinery fixtures, not trained models or demonstrated scientific improvements.
+See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for how it is used. `e2e/tests/post-training.spec.ts` covers changing a pick, building on a checkpoint, going back to one that was not picked, repeating a failed run, time limits, a researcher's own test and the single final test. It uses a stand-in for Tinker, so its scores are not results.
 
 ### Tinker documentation in every chat
 
@@ -43,6 +39,4 @@ See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for
 
 ### Remaining boundary
 
-Runs train on Tinker, name the checkpoints they save, and are scored by a scorer OpenResearch owns. A checkpoint is checked with Tinker before it can be selected or trained from. Each run has a time limit, and the final test runs once per project. Workers' `orx` commands show only their own experiment.
-
-What is still missing: a worker runs as the same user on the same machine, so this separation guides an honest agent and does not contain a hostile one. Full separation needs a container per worker. Training code can still ignore its declared method or train on the picking problems. There is no spending cap. The tests use a stand-in for Tinker, so they prove the workflow and not that any model improved.
+A worker runs as the same user on the same machine, so this separation guides an honest agent and does not contain a hostile one. Full separation needs a container per worker. Training code can still train on the picking questions. There is no spending cap. No model has been trained with this yet, so it has not shown that any model improves.

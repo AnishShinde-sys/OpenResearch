@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "Seçim testindeki en iyi skor. Başlangıç: {score}.",
   "posttrain_heading": "Eğitim",
   "posttrain_goal": "Hedef",
+  "posttrain_notes": "Notlar",
   "posttrain_method": "Yöntem",
   "posttrain_started_from": "Başlangıç noktası",
   "posttrain_checkpoint": "Kontrol noktası {name}",

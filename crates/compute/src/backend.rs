@@ -68,9 +68,6 @@ pub struct RunSpec {
 #[derive(clap::Args, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpRunArgs {
-    /// JSON file declaring the method, seed and allowed configuration changes for this post-training run.
-    #[arg(long = "run-plan", value_parser = parse_post_training_run_plan)]
-    pub post_training_run: Option<PostTrainingRunPlan>,
     #[serde(rename = "experimentId")]
     pub exp_id: String,
     /// Estimate stage and total duration from the parent, and their cost on the chosen compute,
@@ -189,8 +186,11 @@ pub struct ExpRunArgs {
     #[arg(long = "sbatch-arg", value_name = "ARG", allow_hyphen_values = true)]
     #[serde(default)]
     pub sbatch_args: Vec<String>,
-    /// Score this post-training experiment's selected checkpoint on the final test. Works once per project.
-    #[arg(long, conflicts_with = "post_training_run")]
+    /// What this training run tries, such as "learning rate 2e-4, seed 2". Shown beside its scores.
+    #[arg(long)]
+    pub note: Option<String>,
+    /// Score the picked checkpoint on the final test. Works once per project.
+    #[arg(long, conflicts_with = "note")]
     #[serde(default)]
     pub final_test: bool,
     /// Launch even when another run is already in flight for this experiment.
@@ -223,19 +223,6 @@ pub struct ExpRunArgs {
     #[arg(skip)]
     #[serde(default)]
     pub caller_compute_settings: Option<std::collections::BTreeMap<String, Option<String>>>,
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PostTrainingRunPlan {
-    pub method: String,
-    pub seed: u64,
-    pub changes: BTreeMap<String, serde_json::Value>,
-}
-
-fn parse_post_training_run_plan(path: &str) -> Result<PostTrainingRunPlan, String> {
-    let bytes = std::fs::read(path).map_err(|error| format!("Could not read {path}: {error}"))?;
-    serde_json::from_slice(&bytes).map_err(|error| format!("Invalid run plan in {path}: {error}"))
 }
 
 impl ExpRunArgs {

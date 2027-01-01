@@ -1,21 +1,13 @@
 use crate::db::{schema::post_training_experiments as experiments, RunsDb};
-use compute::backend::PostTrainingRunPlan;
 use compute::jobs::huggingface::parse_timeout;
-use compute::jobs::tinker::EVALUATION_SUITES;
 use diesel::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use store::{LocalExperiment, LocalProject, Store};
-use system::error::{anyhow, bail, Result};
+use system::error::{anyhow, bail, Context, Result};
 
 const DEFAULT_TIME_LIMIT: &str = "4h";
-
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Gym {
-    pub id: String,
-    pub revision: String,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
@@ -32,17 +24,32 @@ pub enum ModelInput {
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrainingRequest {
+    pub goal: String,
+    pub input: ModelInput,
+    pub method: Option<String>,
+    pub note: Option<String>,
+    pub time_limit: Option<String>,
+    pub test: Option<String>,
+    pub test_code: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ExperimentPlan {
     pub goal: String,
-    pub method: String,
-    pub configuration: std::collections::BTreeMap<String, serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_runs: Option<u32>,
+    pub method: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_limit: Option<String>,
-    pub gyms: Vec<Gym>,
-    pub evaluation_suite: String,
-    pub input: ModelInput,
+    #[serde(
+        default,
+        alias = "evaluationSuite",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub test: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -56,28 +63,27 @@ pub struct ModelSource {
     pub source_run_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Retry {
-    pub run_id: String,
-    pub reason: String,
-    pub requested_at: i64,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedCheckpoint {
     pub id: String,
     pub state_path: String,
-    pub score: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RunResult {
-    pub evaluation_suite: String,
+    #[serde(
+        default,
+        alias = "evaluationSuite",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub test: Option<String>,
     pub split: Split,
-    pub input_score: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_score: Option<f64>,
     pub checkpoints: Vec<SavedCheckpoint>,
 }
 
@@ -88,36 +94,28 @@ pub enum Split {
     Final,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Pick {
+    pub run_id: String,
+    pub checkpoint_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FinalTest {
     pub run_id: String,
+    pub picked: Pick,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
 }
 
-impl RunResult {
-    fn checkpoint(&self, id: Option<&str>) -> Result<&SavedCheckpoint> {
-        match id {
-            Some(id) => self
-                .checkpoints
-                .iter()
-                .find(|saved| saved.id == id)
-                .ok_or_else(|| anyhow!("The run saved no checkpoint named {id}.")),
-            None => self
-                .checkpoints
-                .last()
-                .ok_or_else(|| anyhow!("The run saved no checkpoint.")),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PlannedRun {
+pub struct TrainingRun {
     pub run_id: String,
-    pub plan: PostTrainingRunPlan,
-    pub retry_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<RunResult>,
 }
@@ -131,59 +129,127 @@ pub struct Experiment {
     pub plan: ExperimentPlan,
     pub input: ModelSource,
     pub base_commit: String,
-    pub runs: Vec<PlannedRun>,
+    pub runs: Vec<TrainingRun>,
     pub selected_run_id: Option<String>,
     pub output_checkpoint_id: Option<String>,
-    pub retry_after_run_id: Option<String>,
-    pub retries: Vec<Retry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_picks: Vec<Pick>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_test: Option<FinalTest>,
 }
 
 impl Experiment {
-    pub fn is_final_test(&self, run_id: &str) -> bool {
-        self.final_test
-            .as_ref()
-            .is_some_and(|test| test.run_id == run_id)
+    pub fn picked(&self) -> Option<Pick> {
+        Some(Pick {
+            run_id: self.selected_run_id.clone()?,
+            checkpoint_id: self.output_checkpoint_id.clone(),
+        })
     }
 
-    pub fn selected_source(&self) -> Result<ModelSource> {
-        let run_id = self
-            .selected_run_id
-            .as_deref()
-            .ok_or_else(|| anyhow!("Select this experiment's result first."))?;
-        let saved = run_result(self, run_id)?.checkpoint(self.output_checkpoint_id.as_deref())?;
+    fn checkpoint(&self, run_id: &str, id: Option<&str>) -> Result<&SavedCheckpoint> {
+        let saved = self
+            .runs
+            .iter()
+            .find(|run| run.run_id == run_id)
+            .and_then(|run| run.result.as_ref())
+            .map_or(&[][..], |result| &result.checkpoints);
+        match id {
+            Some(id) => saved
+                .iter()
+                .find(|saved| saved.id == id)
+                .ok_or_else(|| anyhow!("Run {run_id} saved no checkpoint named {id}.")),
+            None => saved
+                .last()
+                .ok_or_else(|| anyhow!("Run {run_id} saved no checkpoint.")),
+        }
+    }
+
+    pub fn source(&self, pick: &Pick) -> Result<ModelSource> {
+        let saved = self.checkpoint(&pick.run_id, pick.checkpoint_id.as_deref())?;
         Ok(ModelSource {
             base_model: self.input.base_model.clone(),
             checkpoint_id: Some(saved.id.clone()),
             checkpoint_path: Some(saved.state_path.clone()),
             source_experiment_id: Some(self.experiment_id.clone()),
-            source_run_id: Some(run_id.into()),
+            source_run_id: Some(pick.run_id.clone()),
         })
+    }
+
+    fn pick_or_only(&self) -> Result<Pick> {
+        if let Some(pick) = self.picked() {
+            return Ok(pick);
+        }
+        let saved: Vec<Pick> = self
+            .runs
+            .iter()
+            .flat_map(|run| {
+                let checkpoints = run.result.iter().flat_map(|result| &result.checkpoints);
+                checkpoints.map(|saved| Pick {
+                    run_id: run.run_id.clone(),
+                    checkpoint_id: Some(saved.id.clone()),
+                })
+            })
+            .collect();
+        match saved.as_slice() {
+            [] => bail!("Experiment {} has saved no checkpoint yet.", self.experiment_id),
+            [only] => Ok(only.clone()),
+            several => bail!(
+                "Experiment {} saved several checkpoints. Name the run and checkpoint to start from: {}.",
+                self.experiment_id,
+                several
+                    .iter()
+                    .map(|pick| format!("{} of run {}", pick.checkpoint_id.as_deref().unwrap_or_default(), pick.run_id))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
     }
 }
 
 fn nonempty(value: &str, name: &str) -> Result<()> {
     if value.trim().is_empty() {
-        bail!("The post-training plan needs {name}.");
+        bail!("A training experiment needs {name}.");
     }
     Ok(())
 }
 
-fn read_result(store: &Store, run_id: &str) -> Result<Option<RunResult>> {
-    let path = store
-        .data_dir()
-        .join("local-runs")
-        .join(run_id)
-        .join(compute::jobs::tinker::RESULT_FILE);
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+fn run_file(store: &Store, run_id: &str, name: &str) -> Result<Option<Vec<u8>>> {
+    let path = store.data_dir().join("local-runs").join(run_id).join(name);
+    match std::fs::read(&path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => bail!("Could not read {}: {error}", path.display()),
+    }
+}
+
+fn read_result(store: &Store, run_id: &str) -> Result<Option<RunResult>> {
+    let Some(run) = RunsDb(store).get_run(run_id)? else {
+        return Ok(None);
     };
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(|error| anyhow!("Run {run_id} wrote an invalid {}: {error}", path.display()))
+    if run.status == "done" {
+        return run_file(store, run_id, compute::jobs::tinker::RESULT_FILE)?
+            .map(|bytes| serde_json::from_slice(&bytes))
+            .transpose()
+            .with_context(|| format!("Run {run_id}'s scores could not be read."));
+    }
+    if !crate::is_terminal_status(&run.status) {
+        return Ok(None);
+    }
+    let saved = run_file(store, run_id, compute::jobs::tinker::CHECKPOINTS_FILE)?
+        .and_then(|bytes| serde_json::from_slice::<Vec<SavedCheckpoint>>(&bytes).ok())
+        .unwrap_or_default();
+    Ok((!saved.is_empty()).then(|| RunResult {
+        test: None,
+        split: Split::Picking,
+        input_score: None,
+        checkpoints: saved
+            .into_iter()
+            .map(|saved| SavedCheckpoint {
+                score: None,
+                ..saved
+            })
+            .collect(),
+    }))
 }
 
 fn load_results(store: &Store, record: &mut Experiment) -> Result<()> {
@@ -194,7 +260,7 @@ fn load_results(store: &Store, record: &mut Experiment) -> Result<()> {
     }
     if let Some(test) = &mut record.final_test {
         if test.score.is_none() {
-            test.score = read_result(store, &test.run_id)?.map(|result| result.input_score);
+            test.score = read_result(store, &test.run_id)?.and_then(|result| result.input_score);
         }
     }
     Ok(())
@@ -213,26 +279,6 @@ pub fn with_results(store: &Store, experiment: &str) -> Result<Option<Experiment
         load_results(store, record)?;
     }
     Ok(record)
-}
-
-fn run_result<'a>(record: &'a Experiment, run_id: &str) -> Result<&'a RunResult> {
-    let result = record
-        .runs
-        .iter()
-        .find(|run| run.run_id == run_id)
-        .and_then(|run| run.result.as_ref())
-        .ok_or_else(|| anyhow!("Run {run_id} reported no score or checkpoint."))?;
-    if result.split != Split::Picking {
-        bail!("Run {run_id} was not scored on the picking test.");
-    }
-    if result.evaluation_suite != record.plan.evaluation_suite {
-        bail!(
-            "Run {run_id} was scored on {}, not this experiment's {}.",
-            result.evaluation_suite,
-            record.plan.evaluation_suite
-        );
-    }
-    Ok(result)
 }
 
 pub fn get(store: &Store, experiment: &str) -> Result<Option<Experiment>> {
@@ -261,63 +307,119 @@ pub fn worker_assignment(store: &Store, chat: &str) -> Result<Option<Experiment>
     Ok(json.map(serde_json::from_value).transpose()?)
 }
 
-pub fn require_orchestrator(store: &Store, chat: &str) -> Result<()> {
-    if worker_assignment(store, chat)?.is_some() {
-        bail!("This worker owns one experiment. Send follow-up experiment proposals to its orchestrator.");
+pub fn require_orchestrator(store: &Store, chat: Option<&str>) -> Result<()> {
+    if let Some(chat) = chat {
+        if worker_assignment(store, chat)?.is_some() {
+            bail!("This worker has one experiment. Send its orchestrator what you found and what to try next.");
+        }
     }
     Ok(())
+}
+
+fn training(store: &Store, experiment: &str, caller: Option<&str>) -> Result<Experiment> {
+    require_orchestrator(store, caller)?;
+    with_results(store, experiment)?
+        .ok_or_else(|| anyhow!("This experiment does not train a model."))
+}
+
+fn store_test(store: &Store, name: &str, code: &str) -> Result<String> {
+    let digest = Sha256::digest(code.as_bytes());
+    let short: String = digest[..6]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let test = format!("{name}@{short}");
+    let path = test_file(store, &test).ok_or_else(|| anyhow!("{name} is not a test name."))?;
+    let folder = path
+        .parent()
+        .ok_or_else(|| anyhow!("{name} is not a test name."))?;
+    std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&path, code))
+        .with_context(|| format!("Could not save the test to {}.", path.display()))?;
+    Ok(test)
+}
+
+pub fn test_file(store: &Store, test: &str) -> Option<std::path::PathBuf> {
+    test.contains('@').then(|| {
+        store
+            .data_dir()
+            .join("posttrain-tests")
+            .join(format!("{test}.py"))
+    })
+}
+
+fn choose_test(
+    store: &Store,
+    project: &str,
+    request: &TrainingRequest,
+    source: Option<&Experiment>,
+) -> Result<Option<String>> {
+    let Some(name) = request
+        .test
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    else {
+        if let Some(source) = source {
+            return Ok(source.plan.test.clone());
+        }
+        let mut tests = in_project(store, project)?
+            .into_iter()
+            .filter_map(|record| record.plan.test)
+            .collect::<Vec<_>>();
+        tests.sort();
+        tests.dedup();
+        return match tests.as_slice() {
+            [] => Ok(None),
+            [only] => Ok(Some(only.clone())),
+            several => bail!(
+                "This project uses several tests. Name the one to score on: {}.",
+                several.join(", ")
+            ),
+        };
+    };
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        bail!(
+            "A test's name can use letters, numbers, dots, dashes and underscores, not {name:?}."
+        );
+    }
+    match &request.test_code {
+        Some(code) => store_test(store, name, code).map(Some),
+        None => Ok(Some(name.into())),
+    }
+}
+
+pub struct Start {
+    pub parent: Option<LocalExperiment>,
+    pub record: Experiment,
 }
 
 pub fn prepare(
     store: &Store,
     project: &LocalProject,
-    parent: Option<&LocalExperiment>,
+    parent: Option<LocalExperiment>,
+    baseline: bool,
     owner: &str,
-    plan: ExperimentPlan,
-) -> Result<Experiment> {
-    require_orchestrator(store, owner)?;
-    nonempty(&plan.goal, "a goal")?;
-    nonempty(&plan.method, "a training method")?;
-    let suite = plan.evaluation_suite.as_str();
-    if !EVALUATION_SUITES.contains(&suite) {
-        bail!(
-            "There is no test called {suite}. Choose one of: {}.",
-            EVALUATION_SUITES.join(", ")
-        );
-    }
-    for other in in_project(store, &project.id)? {
-        let used = &other.plan.evaluation_suite;
-        if used != suite {
-            bail!("This project's experiments are scored on {used}, so their scores can be compared. Use {used}, or start a new project for {suite}.");
-        }
-    }
-    if plan.max_runs == Some(0) {
-        bail!("Set a positive maximum number of candidate runs, or leave it out for no maximum.");
-    }
-    if let Some(limit) = &plan.time_limit {
+    request: TrainingRequest,
+) -> Result<Start> {
+    nonempty(&request.goal, "a goal")?;
+    if let Some(limit) = &request.time_limit {
         parse_timeout(limit)?;
     }
-    if plan.gyms.is_empty() {
-        bail!("Choose at least one versioned gym.");
-    }
-    let mut gyms = std::collections::HashSet::new();
-    for gym in &plan.gyms {
-        nonempty(&gym.id, "a gym id")?;
-        nonempty(&gym.revision, "a gym revision")?;
-        if !gyms.insert(&gym.id) {
-            bail!("Gym {} appears more than once.", gym.id);
-        }
-    }
-    let input = match &plan.input {
+    let (source, input) = match &request.input {
         ModelInput::Base { model } => {
             nonempty(model, "a base model")?;
-            ModelSource {
+            let input = ModelSource {
                 base_model: model.clone(),
                 checkpoint_id: None,
                 checkpoint_path: None,
                 source_experiment_id: None,
                 source_run_id: None,
-            }
+            };
+            (None, input)
         }
         ModelInput::Checkpoint {
             experiment,
@@ -326,72 +428,73 @@ pub fn prepare(
         } => {
             let source = crate::resolve::resolve_experiment(store, experiment)?;
             if source.project_id != project.id {
-                bail!("The input checkpoint must belong to this project.");
-            }
-            if parent.map(|parent| &parent.id) != Some(&source.id) {
-                bail!("Create this experiment under the one that saved its checkpoint, so its code and model come from the same place.");
+                bail!("The starting checkpoint must belong to this project.");
             }
             let record = with_results(store, &source.id)?
-                .ok_or_else(|| anyhow!("The source has no post-training checkpoint record."))?;
-            let (source_run, checkpoint) = match run {
-                Some(run) => (run.clone(), checkpoint.as_deref()),
-                None => (
-                    record.selected_run_id.clone().ok_or_else(|| {
-                        anyhow!("The source has no selected run. Name the run to branch from.")
-                    })?,
-                    checkpoint
-                        .as_deref()
-                        .or(record.output_checkpoint_id.as_deref()),
-                ),
+                .ok_or_else(|| anyhow!("Experiment {} does not train a model.", source.id))?;
+            let pick = match run {
+                Some(run) => Pick {
+                    run_id: run.clone(),
+                    checkpoint_id: checkpoint.clone(),
+                },
+                None => record.pick_or_only()?,
             };
-            completed_run(store, &source.id, &source_run)?;
-            let saved = run_result(&record, &source_run)?.checkpoint(checkpoint)?;
-            ModelSource {
-                checkpoint_id: Some(saved.id.clone()),
-                checkpoint_path: Some(saved.state_path.clone()),
-                base_model: record.input.base_model,
-                source_experiment_id: Some(source.id),
-                source_run_id: Some(source_run),
-            }
+            let input = record.source(&Pick {
+                checkpoint_id: checkpoint.clone().or(pick.checkpoint_id),
+                ..pick
+            })?;
+            (Some((source, record)), input)
         }
     };
-    let base_commit = match parent {
-        Some(parent) => {
-            let run = match get(store, &parent.id)? {
-                Some(selected) => completed_run(
-                    store,
-                    &parent.id,
-                    input
-                        .source_run_id
-                        .as_deref()
-                        .or(selected.selected_run_id.as_deref())
-                        .ok_or_else(|| anyhow!("Select the parent's result before branching."))?,
-                )?,
-                None => RunsDb(store)
-                    .latest_run_for_experiment(&parent.id)?
-                    .filter(|run| run.status == "done")
-                    .ok_or_else(|| anyhow!("Choose a parent with a completed run."))?,
-            };
-            run.commit_sha
-                .ok_or_else(|| anyhow!("The parent run has no recorded code commit."))?
+    let parent = parent.or_else(|| {
+        source
+            .as_ref()
+            .filter(|_| !baseline)
+            .map(|(source, _)| source.clone())
+    });
+    let repo = projects::git::Repo::open(&project.repo_path);
+    let branch = parent
+        .as_ref()
+        .map_or(&project.baseline_branch, |parent| &parent.branch_name);
+    let parent_run = match &parent {
+        Some(parent) if input.source_experiment_id.as_ref() == Some(&parent.id) => {
+            input.source_run_id.clone()
         }
-        None => projects::git::Repo::open(&project.repo_path)
-            .branch_commit(&project.baseline_branch)?
-            .ok_or_else(|| anyhow!("The project baseline has no commit."))?,
+        Some(parent) => get(store, &parent.id)?.and_then(|record| record.selected_run_id),
+        None => None,
     };
-    Ok(Experiment {
-        experiment_id: String::new(),
-        orchestrator_chat_id: owner.into(),
-        worker_chat_id: None,
-        plan,
-        input,
-        base_commit,
-        runs: Vec::new(),
-        selected_run_id: None,
-        output_checkpoint_id: None,
-        retry_after_run_id: None,
-        retries: Vec::new(),
-        final_test: None,
+    let base_commit = match parent_run {
+        Some(run) => RunsDb(store).get_run(&run)?.and_then(|run| run.commit_sha),
+        None => repo.branch_commit(branch)?,
+    }
+    .ok_or_else(|| anyhow!("There is no saved code to start from on {branch}."))?;
+    let test = choose_test(
+        store,
+        &project.id,
+        &request,
+        source.as_ref().map(|(_, record)| record),
+    )?;
+    Ok(Start {
+        parent,
+        record: Experiment {
+            experiment_id: String::new(),
+            orchestrator_chat_id: owner.into(),
+            worker_chat_id: None,
+            plan: ExperimentPlan {
+                goal: request.goal,
+                method: request.method,
+                note: request.note,
+                time_limit: request.time_limit,
+                test,
+            },
+            input,
+            base_commit,
+            runs: Vec::new(),
+            selected_run_id: None,
+            output_checkpoint_id: None,
+            earlier_picks: Vec::new(),
+            final_test: None,
+        },
     })
 }
 
@@ -406,13 +509,15 @@ pub fn insert(store: &Store, mut record: Experiment, experiment: &str) -> Result
     Ok(())
 }
 
-pub fn owned(store: &Store, experiment: &str, caller: Option<&str>) -> Result<Experiment> {
-    let experiment = get(store, experiment)?
-        .ok_or_else(|| anyhow!("This experiment has no post-training plan."))?;
-    if caller != Some(experiment.orchestrator_chat_id.as_str()) {
-        bail!("Only this experiment's orchestrator can make this decision.");
+pub fn require_free_for(store: &Store, experiment: &str, worker: &str) -> Result<()> {
+    let record = get(store, experiment)?
+        .ok_or_else(|| anyhow!("This experiment does not train a model."))?;
+    match record.worker_chat_id {
+        Some(current) if current != worker => bail!(
+            "Chat {current} already works on this experiment. Send it a message, or start a new experiment for a fresh worker."
+        ),
+        _ => Ok(()),
     }
-    Ok(experiment)
 }
 
 pub fn assign_worker(
@@ -422,14 +527,9 @@ pub fn assign_worker(
     worker: &str,
 ) -> Result<Experiment> {
     let tx = store.begin_immediate()?;
-    let mut record = owned(store, experiment, Some(owner))?;
-    if record
-        .worker_chat_id
-        .as_deref()
-        .is_some_and(|id| id != worker)
-    {
-        bail!("This experiment already has its worker.");
-    }
+    require_free_for(store, experiment, worker)?;
+    let mut record = training(store, experiment, Some(owner))?;
+    record.orchestrator_chat_id = owner.into();
     record.worker_chat_id = Some(worker.into());
     save(store, &record)?;
     tx.commit()?;
@@ -440,62 +540,20 @@ pub fn check_launch(
     store: &Store,
     experiment: &str,
     caller: Option<&str>,
-    plan: Option<&PostTrainingRunPlan>,
-    commit: Option<&str>,
+    note: Option<&str>,
 ) -> Result<Option<Experiment>> {
     if let Some(chat) = caller {
-        if let Some(assigned) = worker_assignment(store, chat)? {
-            if assigned.experiment_id != experiment {
-                bail!("This worker may launch only its assigned experiment.");
-            }
-        }
-    }
-    let Some(record) = get(store, experiment)? else {
-        if plan.is_some() {
-            bail!("A run plan requires a post-training experiment.");
-        }
-        return Ok(None);
-    };
-    if caller.is_none() || caller != record.worker_chat_id.as_deref() {
-        bail!("Delegate this experiment to its fresh worker before launching runs.");
-    }
-    if record.selected_run_id.is_some() {
-        bail!("This experiment's result is already selected. Create a child for further investigation.");
-    }
-    let plan = plan.ok_or_else(|| {
-        anyhow!("Supply --run-plan with the method, seed and configuration changes.")
-    })?;
-    if plan.method != record.plan.method {
-        bail!(
-            "This experiment is restricted to {}. Propose a separate experiment for {}.",
-            record.plan.method,
-            plan.method
-        );
-    }
-    let previous = RunsDb(store).list_runs_by_experiment(experiment)?;
-    require_stopped(store, &previous)?;
-    if let Some(retry) = &record.retry_after_run_id {
-        let attempted = record
-            .runs
-            .iter()
-            .find(|run| &run.run_id == retry)
-            .ok_or_else(|| anyhow!("The recovery run's plan is missing."))?;
-        let previous = previous
-            .iter()
-            .find(|run| &run.id == retry)
-            .ok_or_else(|| anyhow!("The recovery run is missing."))?;
-        if &attempted.plan != plan
-            || commit.is_some_and(|commit| previous.commit_sha.as_deref() != Some(commit))
+        if worker_assignment(store, chat)?
+            .is_some_and(|assigned| assigned.experiment_id != experiment)
         {
-            bail!("Recovery must use the same run plan and code commit.");
-        }
-    } else if let Some(limit) = record.plan.max_runs {
-        let candidates = record.runs.iter().filter(|run| run.retry_of.is_none());
-        if candidates.count() >= limit as usize {
-            bail!("This experiment has reached its limit of {limit} candidate runs. Return the evidence to its orchestrator.");
+            bail!("This worker may launch only its assigned experiment.");
         }
     }
-    Ok(Some(record))
+    let record = get(store, experiment)?;
+    if record.is_none() && note.is_some() {
+        bail!("--note belongs to training runs. Use `orx exp desc` for this experiment.");
+    }
+    Ok(record)
 }
 
 pub fn run_time_limit(record: &Experiment, asked: Option<&str>) -> Result<String> {
@@ -504,11 +562,11 @@ pub fn run_time_limit(record: &Experiment, asked: Option<&str>) -> Result<String
         .time_limit
         .as_deref()
         .unwrap_or(DEFAULT_TIME_LIMIT);
-    match asked {
-        Some(asked) if parse_timeout(asked)? > parse_timeout(limit)? => {
-            bail!("This experiment's runs may take at most {limit}, set by its orchestrator.")
+    match (asked, &record.plan.time_limit) {
+        (Some(asked), Some(_)) if parse_timeout(asked)? > parse_timeout(limit)? => {
+            bail!("This experiment's runs may take at most {limit}.")
         }
-        asked => Ok(asked.unwrap_or(limit).into()),
+        (asked, _) => Ok(asked.unwrap_or(limit).into()),
     }
 }
 
@@ -517,8 +575,14 @@ pub fn start_final_test(
     experiment: &str,
     caller: Option<&str>,
 ) -> Result<Experiment> {
-    let record = owned(store, experiment, caller)?;
-    record.selected_source()?;
+    let record = training(store, experiment, caller)?;
+    let pick = record
+        .picked()
+        .ok_or_else(|| anyhow!("Pick this experiment's checkpoint first."))?;
+    record.source(&pick)?;
+    if record.plan.test.is_none() {
+        bail!("This experiment has no test to score on.");
+    }
     let project = RunsDb(store)
         .get_local_experiment(experiment)?
         .ok_or_else(|| anyhow!("This experiment no longer exists."))?
@@ -538,8 +602,12 @@ pub fn start_final_test(
 }
 
 pub fn record_final_test(store: &Store, mut experiment: Experiment, run_id: &str) -> Result<()> {
+    let picked = experiment
+        .picked()
+        .ok_or_else(|| anyhow!("Pick this experiment's checkpoint first."))?;
     experiment.final_test = Some(FinalTest {
         run_id: run_id.into(),
+        picked,
         score: None,
     });
     save(store, &experiment)
@@ -549,135 +617,47 @@ pub fn record_run(
     store: &Store,
     mut experiment: Experiment,
     run_id: &str,
-    plan: PostTrainingRunPlan,
+    note: Option<&str>,
 ) -> Result<()> {
-    experiment.runs.push(PlannedRun {
+    experiment.runs.push(TrainingRun {
         run_id: run_id.into(),
-        plan,
-        retry_of: experiment.retry_after_run_id.take(),
+        note: note.map(str::to_string),
         result: None,
     });
     save(store, &experiment)
 }
 
-pub fn authorize_retry(
-    store: &Store,
-    experiment: &str,
-    caller: Option<&str>,
-    run_id: &str,
-    reason: &str,
-) -> Result<Experiment> {
-    nonempty(reason, "a recovery reason")?;
-    let tx = store.begin_immediate()?;
-    let mut record = owned(store, experiment, caller)?;
-    if record.selected_run_id.is_some() {
-        bail!("This experiment's result is already selected.");
-    }
-    let run = RunsDb(store)
-        .latest_run_for_experiment(experiment)?
-        .ok_or_else(|| anyhow!("This experiment has no run to recover."))?;
-    if run.id != run_id || !matches!(run.status.as_str(), "failed" | "cancelled") {
-        bail!("Recovery requires the latest failed or confirmed-cancelled run.");
-    }
-    let state = RunsDb(store)
-        .engine_run_state(run_id)?
-        .ok_or_else(|| anyhow!("The run's recovery state is unavailable."))?;
-    if !matches!(state.contact, compute::Contact::Live)
-        || state
-            .cancel_unconfirmed
-            .as_ref()
-            .is_some_and(|items| !items.is_empty())
-    {
-        bail!("The previous run has not been confirmed stopped.");
-    }
-    if record.retry_after_run_id.as_deref() != Some(run_id) {
-        record.retries.push(Retry {
-            run_id: run_id.into(),
-            reason: reason.into(),
-            requested_at: system::now_ms(),
-        });
-        record.retry_after_run_id = Some(run_id.into());
-        save(store, &record)?;
-    }
-    tx.commit()?;
-    Ok(record)
-}
-
-fn completed_run(store: &Store, experiment: &str, run_id: &str) -> Result<compute::StoredRun> {
-    RunsDb(store)
-        .get_run(run_id)?
-        .filter(|run| run.experiment_id == experiment && run.status == "done")
-        .ok_or_else(|| anyhow!("Select a completed run belonging to this experiment."))
-}
-
-fn require_stopped(store: &Store, runs: &[compute::StoredRun]) -> Result<()> {
-    for run in runs {
-        if !crate::is_terminal_status(&run.status) {
-            bail!("Wait for this experiment's active run before starting another or selecting its result.");
-        }
-        let state = RunsDb(store)
-            .engine_run_state(&run.id)?
-            .ok_or_else(|| anyhow!("Run {} has no recovery state.", run.id))?;
-        if !matches!(state.contact, compute::Contact::Live)
-            || state
-                .cancel_unconfirmed
-                .as_ref()
-                .is_some_and(|items| !items.is_empty())
-        {
-            bail!("Run {} has not been confirmed stopped.", run.id);
-        }
-    }
-    Ok(())
-}
-
-pub struct SelectableCheckpoint {
-    pub saved: SavedCheckpoint,
-    pub base_model: String,
-}
-
-pub fn selectable_checkpoint(
+pub fn pickable(
     store: &Store,
     experiment: &str,
     caller: Option<&str>,
     run_id: &str,
     checkpoint: Option<&str>,
-) -> Result<SelectableCheckpoint> {
-    let mut record = owned(store, experiment, caller)?;
-    completed_run(store, experiment, run_id)?;
-    load_results(store, &mut record)?;
-    Ok(SelectableCheckpoint {
-        saved: run_result(&record, run_id)?.checkpoint(checkpoint)?.clone(),
-        base_model: record.input.base_model,
+) -> Result<ModelSource> {
+    training(store, experiment, caller)?.source(&Pick {
+        run_id: run_id.into(),
+        checkpoint_id: checkpoint.map(str::to_string),
     })
 }
 
-pub fn select_run(
+pub fn pick(
     store: &Store,
     experiment: &str,
     caller: Option<&str>,
     run_id: &str,
-    checkpoint: &SavedCheckpoint,
+    checkpoint: Option<&str>,
 ) -> Result<Experiment> {
     let tx = store.begin_immediate()?;
-    let mut record = owned(store, experiment, caller)?;
-    completed_run(store, experiment, run_id)?;
-    require_stopped(store, &RunsDb(store).list_runs_by_experiment(experiment)?)?;
-    load_results(store, &mut record)?;
-    if !run_result(&record, run_id)?
-        .checkpoints
-        .contains(checkpoint)
-    {
-        bail!("The run's checkpoints changed while they were being checked. Try again.");
+    let mut record = training(store, experiment, caller)?;
+    let pick = Pick {
+        run_id: run_id.into(),
+        checkpoint_id: Some(record.checkpoint(run_id, checkpoint)?.id.clone()),
+    };
+    if let Some(previous) = record.picked().filter(|previous| previous != &pick) {
+        record.earlier_picks.push(previous);
     }
-    if record.selected_run_id.is_some()
-        && (record.selected_run_id.as_deref() != Some(run_id)
-            || record.output_checkpoint_id.as_deref() != Some(checkpoint.id.as_str()))
-    {
-        bail!("The selected result is fixed. Create a child to investigate further.");
-    }
-    record.selected_run_id = Some(run_id.into());
-    record.output_checkpoint_id = Some(checkpoint.id.clone());
-    record.retry_after_run_id = None;
+    record.selected_run_id = Some(pick.run_id);
+    record.output_checkpoint_id = pick.checkpoint_id;
     save(store, &record)?;
     tx.commit()?;
     Ok(record)

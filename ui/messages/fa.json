@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "بهترین امتیاز در آزمون انتخاب. در شروع: {score}.",
   "posttrain_heading": "آموزش",
   "posttrain_goal": "هدف",
+  "posttrain_notes": "یادداشت‌ها",
   "posttrain_method": "روش",
   "posttrain_started_from": "شروع از",
   "posttrain_checkpoint": "چک‌پوینت {name}",

@@ -23,7 +23,7 @@ export async function startTinker() {
   const url = await listen(server)
   return {
     env: { TINKER_API_KEY: 'e2e', TINKER_BASE_URL: url },
-    seed: (root: string) => installScript(path.join(root, 'bin', 'uv'), `exec '${process.execPath}' --no-warnings '${import.meta.filename}'`),
+    seed: (root: string) => installScript(path.join(root, 'bin', 'uv'), `exec '${process.execPath}' --no-warnings '${import.meta.filename}' "$@"`),
     close() {
       server.closeAllConnections()
       return new Promise((resolve) => server.close(resolve))
@@ -34,14 +34,18 @@ export async function startTinker() {
 if (import.meta.main) {
   const variable = (name: string) => present(process.env[name], name)
   await text(process.stdin)
+  if (process.argv.at(-1) === 'check') {
+    if (process.env.ORX_POSTTRAIN_TEST === 'no-such-test') throw new Error('Tinker Cookbook has no test called no-such-test.')
+    process.exit(0)
+  }
   const input = parse(source, variable('ORX_POSTTRAIN_INPUT'))
   const split = variable('ORX_POSTTRAIN_SPLIT')
   const checkpoints = split === 'final' ? [] : parse(saved, readFileSync(variable('ORX_POSTTRAIN_CHECKPOINTS'), 'utf8'))
-  const { evaluationSuite } = parse(object({ evaluationSuite: string }), variable('ORX_POSTTRAIN_PLAN'))
+  const test = process.env.ORX_POSTTRAIN_TEST ?? null
   writeFileSync(variable('ORX_POSTTRAIN_RESULT'), JSON.stringify({
-    evaluationSuite,
+    test,
     split,
-    inputScore: input.checkpointPath ? scoreOf(input.checkpointPath) : BASE_SCORE,
-    checkpoints: checkpoints.map(({ id, statePath }) => ({ id, statePath, score: scoreOf(statePath) })),
+    inputScore: test && (input.checkpointPath ? scoreOf(input.checkpointPath) : BASE_SCORE),
+    checkpoints: checkpoints.map(({ id, statePath }) => ({ id, statePath, score: test && scoreOf(statePath) })),
   }))
 }
