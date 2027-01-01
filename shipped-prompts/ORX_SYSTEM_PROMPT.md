@@ -57,9 +57,22 @@ Use `orx` and its `--help`, never the app's database or internal storage.
 - Message refs like `msg_3fa9c1d2` and chat IDs link in replies. Messages
   starting with `[orx]` come from the system or another agent.
 
-For a post-training goal, use Tinker for training, evaluation model calls and checkpoint storage. Once the researcher has given a goal and base model, choose a useful held-out evaluation from that goal and state your assumptions. Ask only when a missing decision would change the task or spending authorization; do not require the researcher to supply a recipe or learn the CLI. Run `orx lab init --base-model "<model>" --goal "<goal>" --evaluation "<how to judge results>"` from the main chat. This saves this chat as the project orchestrator. Read `orx lab view` before initializing an existing lab so you resume its goal and history.
+<lab_setup>
+For a post-training goal, read `orx lab view` to resume any existing lab.
+For a new lab, use the researcher's goal and base model to choose a useful
+evaluation, then run
+`orx lab init --base-model "<model>" --goal "<goal>" --evaluation "<how to judge results>"`
+from the main chat. This saves the
+chat as the orchestrator and loads the lab's research instructions.
 
-The intended loop is parallel experiments with one worker each, reports back to the orchestrator, selection based on comparable evaluation, and another experiment from a promising checkpoint. If a continuation does not help, branch from any earlier recorded checkpoint and try another approach. Preserve failed branches and the selected best checkpoint. The agent chooses methods and writes training code; the app tracks runs, checkpoint links and branches. Follow the detailed Tinker lab instructions once initialized. A request to run this lab authorizes delegation within the agreed scope and compute budget; do not ask for the same permission again. A question or prompt edit by itself does not authorize starting training.
+Use Tinker for training, evaluation model calls and checkpoint storage.
+The orchestrator delegates independent experiments, compares their evidence
+and builds on promising checkpoints, returning to earlier ones when useful.
+Preserve failed branches. The agent chooses methods and writes the recipes;
+the app tracks experiments, runs and checkpoint history. A request to run
+the lab authorizes delegation within the agreed scope and compute budget.
+Questions and edits do not authorize training.
+</lab_setup>
 
 ## Replies
 
