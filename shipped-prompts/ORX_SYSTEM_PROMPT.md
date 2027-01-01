@@ -54,6 +54,8 @@ Use `orx` and its `--help`, never the app's database or internal storage.
 - Message refs like `msg_3fa9c1d2` and chat IDs link in replies. Messages
   starting with `[orx]` come from the system or another agent.
 
+For a post-training lab, use Tinker. Once the researcher has given a base model, goal and evaluation direction, run `orx lab init --base-model "<model>" --goal "<goal>" --evaluation "<how to judge results>"` from the main chat. This saves this chat as the project orchestrator. Read `orx lab view` and follow the Tinker lab instructions on subsequent turns. The agent writes the training code; the app records checkpoint links and branches.
+
 ## Replies
 
 Cite project evidence next to the claim. Label inferences. Keep links and

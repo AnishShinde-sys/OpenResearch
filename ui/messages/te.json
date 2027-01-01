@@ -3224,5 +3224,14 @@
   "metrics_so_far": "ఇప్పటివరకు {cost}",
   "metrics_whole_machine": "మొత్తం మెషీన్",
   "metrics_cores_one": "{count} కోర్",
-  "metrics_cores_other": "{count} కోర్‌లు"
+  "metrics_cores_other": "{count} కోర్‌లు",
+  "lab_title": "Tinker ప్రయోగశాల",
+  "lab_start_hint": "Tinker శిక్షణ ప్రయోగశాలను ప్రారంభించడానికి ఈ చాట్‌కు లక్ష్యం, బేస్ మోడల్ ఇవ్వండి.",
+  "lab_selected": "ఎంచుకున్నది",
+  "lab_orchestrator": "సమన్వయకర్తను తెరవండి",
+  "lab_input": "ప్రారంభ చెక్‌పాయింట్",
+  "lab_no_checkpoints": "సేవ్ చేసిన శిక్షణ చెక్‌పాయింట్లు ఇక్కడ కనిపిస్తాయి.",
+  "lab_branch": "చెక్‌పాయింట్ నుండి శాఖ సృష్టించండి…",
+  "lab_select": "చెక్‌పాయింట్ ఎంచుకోండి…",
+  "lab_reason": "ఈ చెక్‌పాయింట్ ఉత్తమ ఎంపిక అని చూపే మూల్యాంకన ఫలితాలను వివరించండి."
 }

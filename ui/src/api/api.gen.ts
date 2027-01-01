@@ -418,6 +418,10 @@ export type KeyStatus = "missing" | "valid" | "invalid" | "billingRequired";
 
 export type KeyToAdd = { path: string; fingerprint?: string | null };
 
+export type LabAction = { base_model: string; goal: string; evaluation: string; action: "init" } | { run: string; path: string; note: string; action: "record" } | { checkpoint: string; title: string; action: "branch" } | { checkpoint: string; reason: string; action: "select" };
+
+export type LabReply = { state: TinkerLabView; experiment?: LocalExperiment | null };
+
 export type LastTurn = { state: string; startedAt: number; errorKind: string | null; error: string | null };
 
 export type LatexCompiled = { ok: boolean; pdfPath?: string | null; engine: string; note?: string | null; hadErrors: boolean; log: string };
@@ -1061,6 +1065,14 @@ export type TestResult = { status: TestStatus; agentInfo?: AcpAgentInfo | null; 
 export type TestStatus = "connected";
 
 export type TextAnnotation = { text: string };
+
+export type TinkerBranch = { experimentId: string; checkpointId: string };
+
+export type TinkerCheckpoint = { id: string; projectId: string; experimentId: string; runId: string; path: string; note: string; createdAt: number };
+
+export type TinkerLab = { projectId: string; sessionId?: string | null; baseModel: string; goal: string; evaluation: string; selectedCheckpoint?: string | null; selectionReason: string };
+
+export type TinkerLabView = { lab?: TinkerLab | null; checkpoints: TinkerCheckpoint[]; branches: TinkerBranch[] };
 
 export type TinkerSettings = { validationStatus: KeyStatus; processEnv: boolean; maskedKey: string | null };
 
@@ -1799,6 +1811,18 @@ export interface Commands {
     params: null;
     input: null;
     output: InstanceList;
+    error: ApiError;
+  };
+  "lab.get": {
+    params: ProjectIdPath;
+    input: null;
+    output: TinkerLabView;
+    error: ApiError;
+  };
+  "lab.update": {
+    params: ProjectIdPath;
+    input: LabAction;
+    output: LabReply;
     error: ApiError;
   };
   "latex.compile": {
@@ -3032,6 +3056,8 @@ export const commands = {
   "headless.stopIfIdle": { method: "POST", path: "/api/headless/stop-if-idle" },
   "health": { method: "GET", path: "/api/health" },
   "instances.list": { method: "GET", path: "/api/instances" },
+  "lab.get": { method: "GET", path: "/api/projects/{id}/lab" },
+  "lab.update": { method: "POST", path: "/api/projects/{id}/lab" },
   "latex.compile": { method: "POST", path: "/api/projects/{id}/file/latex" },
   "latex.engine": { method: "GET", path: "/api/latex/engine" },
   "latexTemplates.delete": { method: "DELETE", path: "/api/latex-templates" },

@@ -3224,5 +3224,14 @@
   "metrics_so_far": "Şimdiye kadar {cost}",
   "metrics_whole_machine": "Tüm makine",
   "metrics_cores_one": "{count} çekirdek",
-  "metrics_cores_other": "{count} çekirdek"
+  "metrics_cores_other": "{count} çekirdek",
+  "lab_title": "Tinker laboratuvarı",
+  "lab_start_hint": "Tinker eğitim laboratuvarını başlatmak için bu sohbete bir hedef ve temel model verin.",
+  "lab_selected": "Seçili",
+  "lab_orchestrator": "Koordinatörü aç",
+  "lab_input": "Başlangıç kontrol noktası",
+  "lab_no_checkpoints": "Kaydedilen eğitim kontrol noktaları burada görünecek.",
+  "lab_branch": "Kontrol noktasından dallandır…",
+  "lab_select": "Kontrol noktası seç…",
+  "lab_reason": "Bu kontrol noktasını en iyi seçenek yapan değerlendirme sonuçlarını açıklayın."
 }

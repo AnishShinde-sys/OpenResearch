@@ -3224,5 +3224,14 @@
   "metrics_so_far": "अब तक {cost}",
   "metrics_whole_machine": "पूरी मशीन",
   "metrics_cores_one": "{count} कोर",
-  "metrics_cores_other": "{count} कोर"
+  "metrics_cores_other": "{count} कोर",
+  "lab_title": "Tinker प्रयोगशाला",
+  "lab_start_hint": "Tinker प्रशिक्षण प्रयोगशाला शुरू करने के लिए इस चैट को एक लक्ष्य और आधार मॉडल दें।",
+  "lab_selected": "चयनित",
+  "lab_orchestrator": "समन्वयक खोलें",
+  "lab_input": "इनपुट चेकपॉइंट",
+  "lab_no_checkpoints": "सहेजे गए प्रशिक्षण चेकपॉइंट यहाँ दिखाई देंगे।",
+  "lab_branch": "चेकपॉइंट से शाखा बनाएँ…",
+  "lab_select": "चेकपॉइंट चुनें…",
+  "lab_reason": "बताएँ कि मूल्यांकन के कौन से परिणाम इस चेकपॉइंट को सबसे अच्छा विकल्प बनाते हैं।"
 }

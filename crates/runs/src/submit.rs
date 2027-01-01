@@ -354,9 +354,22 @@ where
     Fut: std::future::Future<Output = Result<()>>,
 {
     let mut spec = args.run_spec();
+    let store = Store::open()?;
+    let experiment = RunsDb(&store)
+        .get_local_experiment(&args.exp_id)?
+        .ok_or_else(|| anyhow!("Experiment {} was not found.", args.exp_id))?;
+    if crate::lab::get(&store, &experiment.project_id)?.is_some() {
+        if spec
+            .backend
+            .as_deref()
+            .is_some_and(|backend| backend != "tinker")
+        {
+            return Err(anyhow!("This lab runs on Tinker. Use --backend tinker."));
+        }
+        spec.backend = Some("tinker".into());
+    }
     compute::validate_run_args(&spec)?;
     let backend_id = spec.backend.as_deref().unwrap_or("local");
-    let store = Store::open()?;
     let own = super::experiments::experiment_project_settings(&args.exp_id)?;
     spec.project.k8s_namespace = own.k8s_namespace;
     spec.project.slurm = own.slurm;

@@ -33,6 +33,8 @@ export async function globalResumeLocation(workspace: Workspace, kind: RuntimeIn
 }
 
 export async function projectResumeLocation(projectId: string, workspace: Workspace): Promise<string> {
+  const { lab } = await workspace.call("lab.get", { id: projectId }, null);
+  if (lab?.sessionId) return taskLocation(projectId, lab.sessionId);
   const { queryClient: client } = workspace;
   const { getProjectUiStateQuery, listChatSessionsQuery, getUiStateQuery } = workspace.queries;
   const [state, sessions] = await Promise.all([client.query(getProjectUiStateQuery(projectId)), client.query(listChatSessionsQuery(projectId))]);

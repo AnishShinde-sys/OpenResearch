@@ -1,3 +1,4 @@
+import { TinkerLab } from "@/components/runs/TinkerLab";
 import type { LogSeek } from "@/api/logWindow";
 import { useMachines } from "@/hooks/useMachines";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
@@ -429,6 +430,7 @@ export function ChatPanel({
         />
 
         {headerTools}
+        {!embedded && <TinkerLab projectId={projectId} sessionId={activeId} onOpenExperiment={onOpenExperiment} onOpenChat={onActiveSessionChange} />}
         <span role="status" className="sr-only">{firstTurnStarting ? statusLine : null}</span>
         {findRequest !== null && <div className="relative z-30 shrink-0 px-4">
           <ChatSearch

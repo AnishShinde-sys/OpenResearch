@@ -3224,5 +3224,14 @@
   "metrics_so_far": "Пока {cost}",
   "metrics_whole_machine": "Вся машина",
   "metrics_cores_one": "Ядер: {count}",
-  "metrics_cores_other": "Ядер: {count}"
+  "metrics_cores_other": "Ядер: {count}",
+  "lab_title": "Лаборатория Tinker",
+  "lab_start_hint": "Укажите в этом чате цель и базовую модель, чтобы начать обучение с Tinker.",
+  "lab_selected": "Выбран",
+  "lab_orchestrator": "Открыть координатора",
+  "lab_input": "Исходная контрольная точка",
+  "lab_no_checkpoints": "Здесь появятся сохранённые контрольные точки обучения.",
+  "lab_branch": "Создать ветку от точки…",
+  "lab_select": "Выбрать контрольную точку…",
+  "lab_reason": "Объясните, какие результаты оценки делают эту контрольную точку лучшим выбором."
 }

@@ -17,6 +17,7 @@ pub struct ProjectState {
     active_runs: usize,
     compute: Option<projects::ComputeTarget>,
     pub instructions: String,
+    lab: String,
 }
 
 impl ProjectState {
@@ -29,6 +30,7 @@ impl ProjectState {
             .filter(|run| matches!(run.status.as_str(), "starting" | "running"))
             .count();
         Ok(Self {
+            lab: runs::lab::context(&store, project_id)?,
             experiments,
             runs: runs.len(),
             active_runs,
@@ -131,6 +133,7 @@ pub fn playbook_md(project: &LocalProject, state: &ProjectState) -> String {
         .replace("{project_state}", &project_state)
         .replace("{folder_line}", &folder_line)
         .replace("{publication}", publication);
+    let playbook = format!("{playbook}{}", state.lab);
     let instructions = state.instructions.trim();
     if instructions.is_empty() {
         return playbook;

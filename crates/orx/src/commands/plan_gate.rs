@@ -79,6 +79,7 @@ pub fn readonly_orx(tokens: &[&str], stage: &str) -> bool {
                 ..
             })))
         ),
+        "lab" => matches!(subcommand(&mut rest), Some("view")),
         "project" => matches!(subcommand(&mut rest), Some("view")),
         "research" => matches!(subcommand(&mut rest), Some("stop")),
         "instructions" => matches!(subcommand(&mut rest), None | Some("show")),

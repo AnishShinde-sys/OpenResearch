@@ -3224,5 +3224,14 @@
   "metrics_so_far": "지금까지 {cost}",
   "metrics_whole_machine": "머신 전체",
   "metrics_cores_one": "코어 {count}개",
-  "metrics_cores_other": "코어 {count}개"
+  "metrics_cores_other": "코어 {count}개",
+  "lab_title": "Tinker 실험실",
+  "lab_start_hint": "Tinker 학습 실험실을 시작하려면 이 채팅에 목표와 기본 모델을 알려 주세요.",
+  "lab_selected": "선택됨",
+  "lab_orchestrator": "오케스트레이터 열기",
+  "lab_input": "시작 체크포인트",
+  "lab_no_checkpoints": "저장한 학습 체크포인트가 여기에 표시됩니다.",
+  "lab_branch": "체크포인트에서 분기…",
+  "lab_select": "체크포인트 선택…",
+  "lab_reason": "이 체크포인트가 최선의 선택인 이유를 평가 결과로 설명해 주세요."
 }

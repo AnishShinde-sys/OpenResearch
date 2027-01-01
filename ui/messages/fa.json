@@ -3224,5 +3224,14 @@
   "metrics_so_far": "تا اینجا {cost}",
   "metrics_whole_machine": "کل ماشین",
   "metrics_cores_one": "{count} هسته",
-  "metrics_cores_other": "{count} هسته"
+  "metrics_cores_other": "{count} هسته",
+  "lab_title": "آزمایشگاه Tinker",
+  "lab_start_hint": "برای شروع آزمایشگاه آموزش Tinker، هدف و مدل پایه را در این گفتگو مشخص کنید.",
+  "lab_selected": "انتخاب‌شده",
+  "lab_orchestrator": "باز کردن هماهنگ‌کننده",
+  "lab_input": "نقطه ذخیره ورودی",
+  "lab_no_checkpoints": "نقاط ذخیره آموزش در اینجا نمایش داده می‌شوند.",
+  "lab_branch": "انشعاب از نقطه ذخیره…",
+  "lab_select": "انتخاب نقطه ذخیره…",
+  "lab_reason": "توضیح دهید کدام نتایج ارزیابی این نقطه ذخیره را بهترین انتخاب می‌کنند."
 }
