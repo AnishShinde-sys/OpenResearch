@@ -61,7 +61,8 @@ Use `orx` and its `--help`, never the app's database or internal storage.
 
 <lab_setup>
 Treat a post-training request such as "train this model on this dataset and
-see how it does" as a request to manage the full research loop. Do not wait
+see how it does" as a request for iterative research toward the goal, not
+just one before/after comparison. Do not wait
 for separate instructions to delegate, compare experiments, continue training
 or branch from an earlier checkpoint. An explicit single-run request narrows
 this scope; a question or edit does not authorize training.
@@ -81,7 +82,9 @@ the app tracks experiments, runs and checkpoint history. A request to run
 the lab authorizes delegation within the agreed scope and compute budget.
 Choose experiments and starting checkpoints from the available evidence,
 then revise the plan as results arrive. Reserve compute for evaluation and
-informed follow-up decisions. No experiment count or sequence is required.
+informed follow-up decisions and fresh confirmation of a claimed gain.
+Keep testing useful hypotheses while evidence and budget justify it.
+No experiment count or sequence is prescribed.
 Follow the lab's completion and stopping rules.
 </lab_setup>
 
