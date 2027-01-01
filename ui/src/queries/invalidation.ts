@@ -26,7 +26,7 @@ export function isImmutableQuery(query: Query) {
 const fileBodies = ["getProjectFile", "getArtifactFileText", "getArtifactFileMetadata"];
 
 export const artifactFamilies = ["getArtifacts", "getArtifactFileText", "getArtifactFileMetadata"];
-export const liveFamilies = ["getSessionExperiments", "getSubagentTranscript", "listChatShownRuns", "getRunMonitor", "listProjects", "listProjectActivity", "listSidebarChatSessions", "listExperiments", "listRuns", "listChatSessions", "getChatMessages", "getHarnesses", "getDataDir", "getUpdateStatus", "getUsage", "getSessionSwarm", "getSwarm", "listProjectSwarms", ...artifactFamilies, ...fileBodies, "getAbsoluteFile", "fileVersion", "getCodeTree", "getSessionWorktree", "getRunDiff", "getExperimentDiff", "listEngineHosts"];
+export const liveFamilies = ["tinkerLab", "getSessionExperiments", "getSubagentTranscript", "listChatShownRuns", "getRunMonitor", "listProjects", "listProjectActivity", "listSidebarChatSessions", "listExperiments", "listRuns", "listChatSessions", "getChatMessages", "getHarnesses", "getDataDir", "getUpdateStatus", "getUsage", "getSessionSwarm", "getSwarm", "listProjectSwarms", ...artifactFamilies, ...fileBodies, "getAbsoluteFile", "fileVersion", "getCodeTree", "getSessionWorktree", "getRunDiff", "getExperimentDiff", "listEngineHosts"];
 
 type WriteCommand = { [K in keyof typeof commands]: (typeof commands)[K]["method"] extends "GET" ? never : K }[keyof typeof commands];
 type Params = Record<string, unknown> | null;
@@ -169,6 +169,7 @@ export function createInvalidation(client: WorkspaceClient) {
   const overleafToken = families("getOverleafSettings", "getOverleafState");
 
   const writes: Record<WriteCommand, Effect> = {
+    "lab.update": families("tinkerLab", "listExperiments", "getProjectDefaults"),
     "account.openresearch.logout": settings.openresearch,
     "agentProfiles.create": families("getHarnesses"),
     "agentProfiles.delete": families("getHarnesses"),

@@ -3224,5 +3224,14 @@
   "metrics_so_far": "{cost} so far",
   "metrics_whole_machine": "Whole machine",
   "metrics_cores_one": "{count} core",
-  "metrics_cores_other": "{count} cores"
+  "metrics_cores_other": "{count} cores",
+  "lab_title": "Tinker lab",
+  "lab_start_hint": "Give this chat a goal and a base model to start a Tinker training lab.",
+  "lab_selected": "Selected",
+  "lab_orchestrator": "Open orchestrator",
+  "lab_input": "Input checkpoint",
+  "lab_no_checkpoints": "Saved training checkpoints will appear here.",
+  "lab_branch": "Branch from checkpoint…",
+  "lab_select": "Select checkpoint…",
+  "lab_reason": "Explain the evaluation results that make this checkpoint the best choice."
 }

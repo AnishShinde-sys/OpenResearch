@@ -13,6 +13,7 @@ pub mod install_cli;
 pub mod install_skills;
 pub mod instance;
 pub mod instructions;
+pub mod lab;
 pub mod library;
 pub mod login;
 pub mod logout;

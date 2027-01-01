@@ -3224,5 +3224,14 @@
   "metrics_so_far": "{cost} hasta ahora",
   "metrics_whole_machine": "Toda la máquina",
   "metrics_cores_one": "{count} núcleo",
-  "metrics_cores_other": "{count} núcleos"
+  "metrics_cores_other": "{count} núcleos",
+  "lab_title": "Laboratorio Tinker",
+  "lab_start_hint": "Dale a este chat un objetivo y un modelo base para iniciar un laboratorio de entrenamiento con Tinker.",
+  "lab_selected": "Seleccionado",
+  "lab_orchestrator": "Abrir orquestador",
+  "lab_input": "Punto de control inicial",
+  "lab_no_checkpoints": "Los puntos de control guardados aparecerán aquí.",
+  "lab_branch": "Crear rama desde este punto…",
+  "lab_select": "Seleccionar punto de control…",
+  "lab_reason": "Explica qué resultados de evaluación hacen que este punto de control sea la mejor opción."
 }

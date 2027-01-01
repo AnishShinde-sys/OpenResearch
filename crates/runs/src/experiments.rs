@@ -321,6 +321,30 @@ pub fn create_experiment(
     })
 }
 
+pub(crate) fn create_checkpoint_experiment_locked(
+    store: &Store,
+    project: &LocalProject,
+    parent: &LocalExperiment,
+    commit: &str,
+    title: String,
+    description: String,
+    session: Option<String>,
+) -> Result<LocalExperiment> {
+    let parent = LocalExperiment {
+        branch_name: commit.into(),
+        ..parent.clone()
+    };
+    create_experiment_locked(
+        store,
+        project,
+        Some(&parent),
+        Some(title),
+        Some(description),
+        None,
+        session,
+    )
+}
+
 fn create_experiment_locked(
     store: &Store,
     project: &LocalProject,

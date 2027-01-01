@@ -3224,5 +3224,14 @@
   "metrics_so_far": "{cost} حتى الآن",
   "metrics_whole_machine": "الجهاز بأكمله",
   "metrics_cores_one": "نواة: {count}",
-  "metrics_cores_other": "أنوية: {count}"
+  "metrics_cores_other": "أنوية: {count}",
+  "lab_title": "مختبر Tinker",
+  "lab_start_hint": "أعطِ هذه المحادثة هدفًا ونموذجًا أساسيًا لبدء مختبر تدريب Tinker.",
+  "lab_selected": "محدد",
+  "lab_orchestrator": "فتح المنسق",
+  "lab_input": "نقطة التحقق الأولية",
+  "lab_no_checkpoints": "ستظهر نقاط التحقق المحفوظة هنا.",
+  "lab_branch": "إنشاء فرع من نقطة التحقق…",
+  "lab_select": "اختيار نقطة تحقق…",
+  "lab_reason": "اشرح نتائج التقييم التي تجعل نقطة التحقق هذه الخيار الأفضل."
 }

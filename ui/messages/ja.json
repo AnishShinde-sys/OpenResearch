@@ -3224,5 +3224,14 @@
   "metrics_so_far": "これまでに {cost}",
   "metrics_whole_machine": "マシン全体",
   "metrics_cores_one": "{count} コア",
-  "metrics_cores_other": "{count} コア"
+  "metrics_cores_other": "{count} コア",
+  "lab_title": "Tinker ラボ",
+  "lab_start_hint": "このチャットに目標とベースモデルを伝えて、Tinker の学習ラボを始めましょう。",
+  "lab_selected": "選択済み",
+  "lab_orchestrator": "オーケストレーターを開く",
+  "lab_input": "開始チェックポイント",
+  "lab_no_checkpoints": "保存した学習チェックポイントがここに表示されます。",
+  "lab_branch": "チェックポイントから分岐…",
+  "lab_select": "チェックポイントを選択…",
+  "lab_reason": "このチェックポイントを最適と判断した評価結果を説明してください。"
 }

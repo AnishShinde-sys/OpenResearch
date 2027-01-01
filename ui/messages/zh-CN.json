@@ -3224,5 +3224,14 @@
   "metrics_so_far": "目前 {cost}",
   "metrics_whole_machine": "整台机器",
   "metrics_cores_one": "{count} 核",
-  "metrics_cores_other": "{count} 核"
+  "metrics_cores_other": "{count} 核",
+  "lab_title": "Tinker 实验室",
+  "lab_start_hint": "向此聊天提供目标和基础模型，即可开始 Tinker 训练实验。",
+  "lab_selected": "已选中",
+  "lab_orchestrator": "打开协调器",
+  "lab_input": "起始检查点",
+  "lab_no_checkpoints": "已保存的训练检查点将显示在这里。",
+  "lab_branch": "从检查点创建分支…",
+  "lab_select": "选择检查点…",
+  "lab_reason": "说明哪些评估结果表明此检查点是最佳选择。"
 }

@@ -201,6 +201,8 @@ impl Command for CreateRun {
         let chat = cx.chat?;
         let api = cx.runs.clone();
         let experiment = crate::resolve::resolve_experiment(&api.store(), &args.exp_id)?;
+        crate::lab::require_experiment_worker(&api.store(), &experiment, chat.as_deref())
+            .map_err(refused)?;
         args.chat_session_id = chat;
         let (id, backend, warnings) = (cx.wiring.launch)(experiment.clone(), args)
             .await

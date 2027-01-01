@@ -12,6 +12,12 @@ import type * as api from "@/api/api";
 export function createProjectQueries(client: WorkspaceClient, api: Api, call: Requests["call"]) {
   const { workspaceKey } = client;
 
+  const getTinkerLabQuery = (projectId: string) => queryOptions({
+    queryKey: workspaceKey("tinkerLab", projectId),
+    queryFn: ({ signal }) => call("lab.get", { id: projectId }, null, signal),
+    refetchInterval: 5000,
+  });
+
   const listProjectsQuery = () => queryOptions({
     queryKey: workspaceKey("listProjects"),
     queryFn: ({ signal, client, queryKey }) => readLiveSnapshot(client, queryKey, () => api.listProjects(signal), mergeLiveList),
@@ -117,6 +123,7 @@ export function createProjectQueries(client: WorkspaceClient, api: Api, call: Re
   });
 
   return {
+    getTinkerLabQuery,
     getRunMonitorQuery,
     flagChoiceQuery,
     listProjectsQuery,

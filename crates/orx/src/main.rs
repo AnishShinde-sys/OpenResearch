@@ -36,6 +36,8 @@ struct Cli {
 // you add a *read-only* subcommand, add it there too, or it stays gated in plan
 // mode. `readonly_verbs_are_real_commands` catches renames but not additions.
 enum Command {
+    /// Manage the local Tinker post-training lab and checkpoint branches.
+    Lab(commands::lab::LabArgs),
     /// Log in via the browser and store a token.
     Login(LoginArgs),
 
@@ -1616,6 +1618,7 @@ fn command_name(command: &Command) -> &'static str {
         Command::Telemetry(_) => "telemetry",
         Command::Feedback(_) => "feedback",
         Command::Research(_) => "research",
+        Command::Lab(_) => "lab",
         Command::PlanGate => "plan-gate",
         Command::InvocationGate => "invocation-gate",
         Command::Mcp => "mcp",
@@ -1699,6 +1702,7 @@ async fn dispatch(command: Command) -> system::error::Result<()> {
         Command::Telemetry(args) => commands::telemetry::run(args).await,
         Command::Feedback(args) => commands::feedback::run(args).await,
         Command::Research(args) => commands::research::run(args).await,
+        Command::Lab(args) => commands::lab::run(args).await,
         Command::PlanGate => commands::plan_gate::run().await,
         Command::InvocationGate => unreachable!("handled before dispatch"),
         Command::Mcp => commands::mcp::run().await,

@@ -1,3 +1,4 @@
+pub mod lab;
 pub mod swarm;
 pub mod tools;
 

@@ -4,6 +4,9 @@ Use Tinker when the user asks for it or it is the configured default. The
 experiment controller runs as a supervised process on the machine running orx;
 Tinker SDK model operations run remotely.
 
+For a post-training lab goal, read `orx skill experiment-runs` before launching.
+It defines the required experiment workers and their ownership of branch runs.
+
 ```sh
 orx exp run <expId> --backend tinker
 ```

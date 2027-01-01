@@ -2432,6 +2432,48 @@
       }
     },
     {
+      "name": "lab.get",
+      "method": "GET",
+      "path": "/api/projects/{id}/lab",
+      "agent": {
+        "tool": null,
+        "cli": true
+      },
+      "params": {
+        "$ref": "#/$defs/ProjectIdPath"
+      },
+      "input": {
+        "type": "null"
+      },
+      "output": {
+        "$ref": "#/$defs/TinkerLabView"
+      },
+      "error": {
+        "$ref": "#/$defs/ApiError"
+      }
+    },
+    {
+      "name": "lab.update",
+      "method": "POST",
+      "path": "/api/projects/{id}/lab",
+      "agent": {
+        "tool": null,
+        "cli": true
+      },
+      "params": {
+        "$ref": "#/$defs/ProjectIdPath"
+      },
+      "input": {
+        "$ref": "#/$defs/LabAction"
+      },
+      "output": {
+        "$ref": "#/$defs/LabReply"
+      },
+      "error": {
+        "$ref": "#/$defs/ApiError"
+      }
+    },
+    {
       "name": "latex.compile",
       "method": "POST",
       "path": "/api/projects/{id}/file/latex",
@@ -12269,6 +12311,119 @@
         "path"
       ]
     },
+    "LabAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "base_model": {
+              "type": "string"
+            },
+            "goal": {
+              "type": "string"
+            },
+            "evaluation": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "const": "init"
+            }
+          },
+          "required": [
+            "action",
+            "base_model",
+            "goal",
+            "evaluation"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "const": "record"
+            }
+          },
+          "required": [
+            "action",
+            "run",
+            "path",
+            "note"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "checkpoint": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "const": "branch"
+            }
+          },
+          "required": [
+            "action",
+            "checkpoint",
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "checkpoint": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string",
+              "const": "select"
+            }
+          },
+          "required": [
+            "action",
+            "checkpoint",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "LabReply": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/TinkerLabView"
+        },
+        "experiment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalExperiment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
     "LastTurn": {
       "type": "object",
       "properties": {
@@ -21558,6 +21713,127 @@
       },
       "required": [
         "text"
+      ]
+    },
+    "TinkerBranch": {
+      "type": "object",
+      "properties": {
+        "experimentId": {
+          "type": "string"
+        },
+        "checkpointId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "experimentId",
+        "checkpointId"
+      ]
+    },
+    "TinkerCheckpoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "experimentId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "experimentId",
+        "runId",
+        "path",
+        "note",
+        "createdAt"
+      ]
+    },
+    "TinkerLab": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseModel": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "evaluation": {
+          "type": "string"
+        },
+        "selectedCheckpoint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selectionReason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "projectId",
+        "baseModel",
+        "goal",
+        "evaluation",
+        "selectionReason"
+      ]
+    },
+    "TinkerLabView": {
+      "type": "object",
+      "properties": {
+        "lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TinkerLab"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TinkerCheckpoint"
+          }
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TinkerBranch"
+          }
+        }
+      },
+      "required": [
+        "checkpoints",
+        "branches"
       ]
     },
     "TinkerSettings": {

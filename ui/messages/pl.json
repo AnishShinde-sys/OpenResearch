@@ -3224,5 +3224,14 @@
   "metrics_so_far": "Dotąd {cost}",
   "metrics_whole_machine": "Cała maszyna",
   "metrics_cores_one": "Rdzenie: {count}",
-  "metrics_cores_other": "Rdzenie: {count}"
+  "metrics_cores_other": "Rdzenie: {count}",
+  "lab_title": "Laboratorium Tinker",
+  "lab_start_hint": "Podaj w tym czacie cel i model bazowy, aby uruchomić laboratorium treningowe Tinker.",
+  "lab_selected": "Wybrany",
+  "lab_orchestrator": "Otwórz koordynatora",
+  "lab_input": "Początkowy punkt kontrolny",
+  "lab_no_checkpoints": "Tutaj pojawią się zapisane punkty kontrolne treningu.",
+  "lab_branch": "Utwórz gałąź z punktu…",
+  "lab_select": "Wybierz punkt kontrolny…",
+  "lab_reason": "Wyjaśnij, które wyniki oceny wskazują, że ten punkt kontrolny jest najlepszym wyborem."
 }

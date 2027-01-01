@@ -53,6 +53,16 @@ impl From<Cx> for account::commands::Cx {
     }
 }
 
+impl From<Cx> for chats::commands::lab::LabCx {
+    fn from(cx: Cx) -> Self {
+        let caller = cx.caller().map(|caller| caller.chat_session_id);
+        Self {
+            chat: cx.into(),
+            caller,
+        }
+    }
+}
+
 impl From<Cx> for projects::routes::Cx {
     fn from(cx: Cx) -> Self {
         let state = cx.state;
@@ -649,6 +659,8 @@ commands![
     projects::routes::files::ListArtifacts,
     chats::commands::ListChatSessions,
     runs::commands::ListExperiments,
+    chats::commands::lab::GetLab,
+    chats::commands::lab::UpdateLab,
     agents::commands::ListHarnesses,
     runs::commands::ListInstances,
     projects::routes::skills::ListLatexTemplates,

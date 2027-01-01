@@ -26,9 +26,14 @@ pub fn export_to_chat_shell(session_id: &str, vars: &[(&str, &str)]) -> Result<b
         .map(|(key, value)| format!("export {key}='{}'\n", value.replace('\'', "'\\''")))
         .collect();
     let path = dir.join(CHAT_SHELL_ENV);
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
         .open(&path)
         .and_then(|mut file| file.write_all(lines.as_bytes()))
         .map_err(|error| anyhow!("could not write {}: {error}", path.display()))?;
@@ -64,7 +69,8 @@ fn zsh_startup_wrapper(name: &str) -> String {
          ZDOTDIR=$_ORX_CHAT_USER_ZDOTDIR\n\
          [[ -r \"$ZDOTDIR/{name}\" ]] && source \"$ZDOTDIR/{name}\"\n\
          _ORX_CHAT_USER_ZDOTDIR=$ZDOTDIR\n\
-         ZDOTDIR=$_ORX_CHAT_SHIM_ZDOTDIR\n"
+         ZDOTDIR=$_ORX_CHAT_SHIM_ZDOTDIR\n\
+         [[ -r \"$ZDOTDIR/{CHAT_SHELL_ENV}\" ]] && source \"$ZDOTDIR/{CHAT_SHELL_ENV}\"\n"
     ) + PATH_GUARD
 }
 
@@ -218,12 +224,16 @@ fn set_chat_session_env(
         .get_envs()
         .map(|(key, _)| key.to_owned())
         .collect();
+    let mut shell_vars = Vec::new();
     for (key, value) in saved_env {
         if agents::skips_saved_env(harness, &key) || prepared.contains(std::ffi::OsStr::new(&key)) {
             continue;
         }
         if system::shell_env::var(&key).is_none() {
-            cmd.env(key, value);
+            cmd.env(&key, &value);
+            if key != "ZDOTDIR" && key != "BASH_ENV" {
+                shell_vars.push((key, value));
+            }
         }
     }
     if let Some(repo) = repo {
@@ -305,6 +315,17 @@ fn set_chat_session_env(
     if std::fs::write(&bash_env, bash_hook).is_err() {
         return Ok(());
     }
+
+    let vars: Vec<_> = shell_vars
+        .iter()
+        .filter(|(key, value)| {
+            cmd.as_std().get_envs().any(|(name, current)| {
+                name == key.as_str() && current == Some(std::ffi::OsStr::new(value))
+            })
+        })
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    export_to_chat_shell(session_id, &vars)?;
 
     cmd.env(CHAT_TARGET_POINTER_ENV, pointer);
     cmd.env("ZDOTDIR", shell_dir);

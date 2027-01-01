@@ -12,7 +12,7 @@ pub async fn run(args: crate::ResearchArgs) -> Result<()> {
                 &StartResearchRequest { goal },
             )
             .await?;
-            "Continuous research is on. After each of your turns, orx asks you to have a fresh reviewer check your progress and decide the next step. Run `orx research stop \"<why>\"` when the work is done.".to_owned()
+            "Continuous research is on. After each of your turns, orx asks you to review your progress and decide the next step. Run `orx research stop \"<why>\"` when the work is done.".to_owned()
         }
         crate::ResearchCommand::Stop { .. } => {
             crate::plane::local_plane::invoke::<EndResearch>(&SessionPath { id: chat }, &())

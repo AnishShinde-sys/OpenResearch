@@ -3224,5 +3224,14 @@
   "metrics_so_far": "{cost} đến giờ",
   "metrics_whole_machine": "Toàn bộ máy",
   "metrics_cores_one": "{count} lõi",
-  "metrics_cores_other": "{count} lõi"
+  "metrics_cores_other": "{count} lõi",
+  "lab_title": "Phòng thí nghiệm Tinker",
+  "lab_start_hint": "Cho cuộc trò chuyện này một mục tiêu và mô hình cơ sở để bắt đầu huấn luyện với Tinker.",
+  "lab_selected": "Đã chọn",
+  "lab_orchestrator": "Mở bộ điều phối",
+  "lab_input": "Điểm kiểm tra đầu vào",
+  "lab_no_checkpoints": "Các điểm kiểm tra huấn luyện đã lưu sẽ xuất hiện ở đây.",
+  "lab_branch": "Tạo nhánh từ điểm kiểm tra…",
+  "lab_select": "Chọn điểm kiểm tra…",
+  "lab_reason": "Giải thích kết quả đánh giá cho thấy điểm kiểm tra này là lựa chọn tốt nhất."
 }

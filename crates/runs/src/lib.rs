@@ -8,6 +8,7 @@ mod env;
 pub mod estimate;
 pub mod experiments;
 pub mod flags;
+pub mod lab;
 mod ledger;
 mod locks;
 pub mod logs;

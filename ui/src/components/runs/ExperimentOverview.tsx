@@ -1,3 +1,4 @@
+import { TinkerLab } from "./TinkerLab";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -119,6 +120,7 @@ export function ExperimentOverview({
           {display ? <StatusBadge {...display} waiting={undefined} /> : <StatusBadge status="idle" />}
         </header>
 
+        <TinkerLab projectId={project.id} experimentId={experiment.id} onOpenExperiment={onOpenExperiment} />
         <div className="experiment-overview-actions flex gap-2 mt-4.5 [@media((max-width:_720px))]:flex-wrap">
           {run && (
             <Button
