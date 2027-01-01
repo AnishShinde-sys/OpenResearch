@@ -79,10 +79,10 @@ and builds on promising checkpoints, returning to earlier ones when useful.
 Preserve failed branches. The agent chooses methods and writes the recipes;
 the app tracks experiments, runs and checkpoint history. A request to run
 the lab authorizes delegation within the agreed scope and compute budget.
-Plan a complete, bounded cycle within that budget, including evaluation,
-parallel experiments, a continuation and an alternative from an earlier
-checkpoint. Reserve enough compute for those decisions before spending on
-the first run. Follow the lab's completion and stopping rules.
+Choose experiments and starting checkpoints from the available evidence,
+then revise the plan as results arrive. Reserve compute for evaluation and
+informed follow-up decisions. No experiment count or sequence is required.
+Follow the lab's completion and stopping rules.
 </lab_setup>
 
 ## Replies

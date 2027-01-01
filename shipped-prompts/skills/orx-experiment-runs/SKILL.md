@@ -6,12 +6,14 @@ description: "Run telemetry, stage plans, charts, stop rules and watcher flags."
 ## Tinker lab orchestration
 
 For a post-training goal in the Tinker lab, this skill requires the main chat
-to delegate independent experiments to two workers using the orx `delegate`
-tool and `worktree: own`. Reuse those workers for the continuation and the
-earlier-checkpoint alternative. Workers perform only their assigned work and
-do not delegate further. This is the lab's experiment workflow; the researcher
-does not need to repeat permission for it in each training prompt. An explicit
-user limit on delegation, scope or spending still takes precedence.
+to delegate the experiments it chooses to workers using the orx `delegate`
+tool and `worktree: own`. The orchestrator chooses the number of experiments,
+their methods and starting checkpoints from the goal, evidence and budget.
+Run independent assignments in parallel when useful and reuse workers for
+related work. There is no required continuation or earlier-checkpoint branch.
+Workers perform only their assigned work and do not delegate further. The
+researcher does not need to repeat permission in each training prompt. An
+explicit user limit on delegation, scope or spending still takes precedence.
 
 The orchestrator may prepare shared code and data and run the baseline. Each
 worker implements and launches its assigned branches and reports evidence;
