@@ -21,6 +21,44 @@ struct Counts {
     chats: usize,
 }
 
+fn print_training(record: &runs::post_training::Experiment) {
+    let percent = |score: Option<f64>| {
+        score.map_or_else(
+            || "not scored".into(),
+            |score| format!("{:.1}%", score * 100.0),
+        )
+    };
+    let start = match (&record.input.checkpoint_id, &record.input.source_run_id) {
+        (Some(checkpoint), Some(run)) => format!("checkpoint {checkpoint} of run {run}"),
+        _ => record.input.base_model.clone(),
+    };
+    println!(
+        "    {} from {start}, test: {}",
+        record.plan.method.as_deref().unwrap_or("training"),
+        record.plan.test.as_deref().unwrap_or("none")
+    );
+    let picked = record.picked();
+    for (run, result) in record
+        .runs
+        .iter()
+        .filter_map(|run| Some((run, run.result.as_ref()?)))
+    {
+        for saved in &result.checkpoints {
+            let is_picked = picked.as_ref().is_some_and(|pick| {
+                pick.run_id == run.run_id && pick.checkpoint_id.as_ref() == Some(&saved.id)
+            });
+            println!(
+                "    checkpoint {} of run {}: {} (started at {}){}",
+                saved.id,
+                run.run_id,
+                percent(saved.score),
+                percent(result.input_score),
+                if is_picked { " [picked]" } else { "" }
+            );
+        }
+    }
+}
+
 pub async fn run(args: crate::ProjectArgs) -> Result<()> {
     let at = |project_id: &Option<String>| ProjectIdPath {
         id: project_id.as_deref().unwrap_or(CURRENT_PROJECT).to_owned(),
@@ -36,7 +74,7 @@ pub async fn run(args: crate::ProjectArgs) -> Result<()> {
             let ExperimentList {
                 project,
                 mut experiments,
-                ..
+                post_training,
             } = invoke::<ListExperiments>(&at(&project_id), &()).await?;
             let project = project.project;
             let id = &project.id;
@@ -76,6 +114,12 @@ pub async fn run(args: crate::ProjectArgs) -> Result<()> {
                     },
                     experiment.branch_name
                 );
+                if let Some(record) = post_training
+                    .iter()
+                    .find(|record| record.experiment_id == experiment.id)
+                {
+                    print_training(record);
+                }
             }
             Ok(())
         }

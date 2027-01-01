@@ -218,7 +218,6 @@ export function createInvalidation(client: WorkspaceClient) {
     "experiments.create": project,
     "experiments.delete": runs,
     "experiments.estimate": runs,
-    "experiments.retryPostTrainingRun": runs,
     "experiments.selectPostTrainingRun": runs,
     "experiments.update": runs,
     "experiments.wake": runs,

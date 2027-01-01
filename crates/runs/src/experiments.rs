@@ -231,7 +231,7 @@ fn move_experiment_locked(
     let tx = store.begin_immediate()?;
     if crate::post_training::get(store, id)?.is_some() {
         return Err(anyhow!(
-            "A post-training experiment's parent is fixed. Create a new child to branch or backtrack."
+            "A training experiment's place in the tree is part of its history. Start a new experiment instead."
         ));
     }
     let selected = RunsDb(store)
@@ -364,12 +364,9 @@ fn create_experiment_locked(
                 .filter(|c| !c.trim().is_empty())
         })
         .or_else(|| project.run_command.clone())
+        .filter(|c| !c.trim().is_empty())
+        .or_else(|| post_training.is_some().then(|| "uv run train.py".into()))
         .unwrap_or_default();
-    if post_training.is_some() && run_command.trim().is_empty() {
-        return Err(anyhow!(
-            "A post-training experiment needs a fixed run command before delegation."
-        ));
-    }
     Repo::open(repo).create_branch(fork_point, &branch_name)?;
 
     let now = now_ms();

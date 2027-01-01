@@ -5,21 +5,12 @@ pub const RESULT_FILE: &str = "post-training.json";
 pub const CHECKPOINTS_FILE: &str = "checkpoints.json";
 const SCORER: &str = include_str!("posttrain_score.py");
 const SCORER_PACKAGE: &str = "'tinker-cookbook[math-rl]==0.9.0'";
-pub const EVALUATION_SUITES: &[&str] = &[
-    "gsm8k-v1",
-    "math500",
-    "ifeval",
-    "ifbench",
-    "mmlu_pro",
-    "supergpqa",
-];
-
 pub fn scored_script(train: Option<&str>) -> String {
     let train = train.map_or_else(String::new, |train| {
-        format!("(\n{train}\n)\ncode=$?\n[ \"$code\" -eq 0 ] || exit \"$code\"\n")
+        format!("orx_score check || exit $?\n(\n{train}\n)\ncode=$?\n[ \"$code\" -eq 0 ] || exit \"$code\"\n")
     });
     format!(
-        "{{\n{train}uv run --no-config --no-project --isolated --python 3.12 --with {SCORER_PACKAGE} python -I - <<'ORX_SCORER'\n{SCORER}\nORX_SCORER\nexit $?\n}}\n"
+        "{{\norx_score() {{\nuv run --no-config --no-project --isolated --python 3.12 --with {SCORER_PACKAGE} python -I - \"$@\" <<'ORX_SCORER'\n{SCORER}\nORX_SCORER\n}}\n{train}orx_score\nexit $?\n}}\n"
     )
 }
 const BASE_URL: &str = "https://tinker.thinkingmachines.dev/services/tinker-prod";

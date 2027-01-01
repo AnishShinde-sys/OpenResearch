@@ -1793,27 +1793,6 @@
       }
     },
     {
-      "name": "experiments.retryPostTrainingRun",
-      "method": "POST",
-      "path": "/api/experiments/{id}/post-training/retry",
-      "agent": {
-        "tool": null,
-        "cli": true
-      },
-      "params": {
-        "$ref": "#/$defs/ExperimentPath"
-      },
-      "input": {
-        "$ref": "#/$defs/RetryRequest"
-      },
-      "output": {
-        "$ref": "#/$defs/Experiment"
-      },
-      "error": {
-        "$ref": "#/$defs/ApiError"
-      }
-    },
-    {
       "name": "experiments.selectPostTrainingRun",
       "method": "POST",
       "path": "/api/experiments/{id}/post-training/select",
@@ -9382,10 +9361,10 @@
             "null"
           ]
         },
-        "postTraining": {
+        "training": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ExperimentPlan"
+              "$ref": "#/$defs/TrainingRequest"
             },
             {
               "type": "null"
@@ -10308,17 +10287,6 @@
     "ExpRunArgs": {
       "type": "object",
       "properties": {
-        "postTrainingRun": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PostTrainingRunPlan"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "JSON file declaring the method, seed and allowed configuration changes for this post-training run."
-        },
         "experimentId": {
           "type": "string"
         },
@@ -10457,9 +10425,16 @@
           "description": "An extra `#SBATCH` line for this run, such as --sbatch-arg='--rsc g=1'; repeatable,\nwritten after the saved ones. Options orx writes itself are refused.",
           "default": []
         },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What this training run tries, such as \"learning rate 2e-4, seed 2\". Shown beside its scores."
+        },
         "finalTest": {
           "type": "boolean",
-          "description": "Score this post-training experiment's selected checkpoint on the final test. Works once per project.",
+          "description": "Score the picked checkpoint on the final test. Works once per project.",
           "default": false
         },
         "force": {
@@ -10550,7 +10525,7 @@
         "runs": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/PlannedRun"
+            "$ref": "#/$defs/TrainingRun"
           }
         },
         "selectedRunId": {
@@ -10565,16 +10540,10 @@
             "null"
           ]
         },
-        "retryAfterRunId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "retries": {
+        "earlierPicks": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Retry"
+            "$ref": "#/$defs/Pick"
           }
         },
         "finalTest": {
@@ -10594,8 +10563,7 @@
         "plan",
         "input",
         "baseCommit",
-        "runs",
-        "retries"
+        "runs"
       ]
     },
     "ExperimentDetail": {
@@ -10647,25 +10615,21 @@
     },
     "ExperimentPlan": {
       "type": "object",
-      "additionalProperties": false,
       "properties": {
         "goal": {
           "type": "string"
         },
         "method": {
-          "type": "string"
-        },
-        "configuration": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "maxRuns": {
           "type": [
-            "integer",
+            "string",
             "null"
-          ],
-          "format": "uint32",
-          "minimum": 0
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "timeLimit": {
           "type": [
@@ -10673,26 +10637,15 @@
             "null"
           ]
         },
-        "gyms": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/Gym"
-          }
-        },
-        "evaluationSuite": {
-          "type": "string"
-        },
-        "input": {
-          "$ref": "#/$defs/ModelInput"
+        "test": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
-        "goal",
-        "method",
-        "configuration",
-        "gyms",
-        "evaluationSuite",
-        "input"
+        "goal"
       ]
     },
     "ExperimentView": {
@@ -10859,6 +10812,9 @@
         "runId": {
           "type": "string"
         },
+        "picked": {
+          "$ref": "#/$defs/Pick"
+        },
         "score": {
           "type": [
             "number",
@@ -10868,7 +10824,8 @@
         }
       },
       "required": [
-        "runId"
+        "runId",
+        "picked"
       ]
     },
     "FlagChosen": {
@@ -11412,22 +11369,6 @@
       },
       "required": [
         "backend"
-      ]
-    },
-    "Gym": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "revision": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "revision"
       ]
     },
     "Harness": {
@@ -15114,6 +15055,23 @@
         "request"
       ]
     },
+    "Pick": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "checkpointId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runId"
+      ]
+    },
     "PickedFolder": {
       "type": "object",
       "properties": {
@@ -15354,37 +15312,6 @@
         "resetsAt"
       ]
     },
-    "PlannedRun": {
-      "type": "object",
-      "properties": {
-        "runId": {
-          "type": "string"
-        },
-        "plan": {
-          "$ref": "#/$defs/PostTrainingRunPlan"
-        },
-        "retryOf": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "result": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RunResult"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "runId",
-        "plan"
-      ]
-    },
     "PostReply": {
       "type": "object",
       "properties": {
@@ -15394,29 +15321,6 @@
       },
       "required": [
         "post"
-      ]
-    },
-    "PostTrainingRunPlan": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "method": {
-          "type": "string"
-        },
-        "seed": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "changes": {
-          "type": "object",
-          "additionalProperties": true
-        }
-      },
-      "required": [
-        "method",
-        "seed",
-        "changes"
       ]
     },
     "Preflight": {
@@ -17210,42 +17114,6 @@
         "ok"
       ]
     },
-    "Retry": {
-      "type": "object",
-      "properties": {
-        "runId": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "requestedAt": {
-          "type": "integer",
-          "format": "int64"
-        }
-      },
-      "required": [
-        "runId",
-        "reason",
-        "requestedAt"
-      ]
-    },
-    "RetryRequest": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "runId": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "runId",
-        "reason"
-      ]
-    },
     "ReviseRequest": {
       "type": "object",
       "properties": {
@@ -17523,14 +17391,20 @@
     "RunResult": {
       "type": "object",
       "properties": {
-        "evaluationSuite": {
-          "type": "string"
+        "test": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "split": {
           "$ref": "#/$defs/Split"
         },
         "inputScore": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "format": "double"
         },
         "checkpoints": {
@@ -17541,9 +17415,7 @@
         }
       },
       "required": [
-        "evaluationSuite",
         "split",
-        "inputScore",
         "checkpoints"
       ]
     },
@@ -17746,14 +17618,16 @@
           "type": "string"
         },
         "score": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "format": "double"
         }
       },
       "required": [
         "id",
-        "statePath",
-        "score"
+        "statePath"
       ]
     },
     "SavedEnvVar": {
@@ -21978,6 +21852,79 @@
           ],
           "additionalProperties": false
         }
+      ]
+    },
+    "TrainingRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/ModelInput"
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeLimit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "test": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "testCode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "goal",
+        "input"
+      ]
+    },
+    "TrainingRun": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runId"
       ]
     },
     "TreeViewport": {

@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "ఎంపిక పరీక్షలో ఉత్తమ స్కోర్. ప్రారంభంలో: {score}.",
   "posttrain_heading": "శిక్షణ",
   "posttrain_goal": "లక్ష్యం",
+  "posttrain_notes": "గమనికలు",
   "posttrain_method": "పద్ధతి",
   "posttrain_started_from": "ప్రారంభ స్థానం",
   "posttrain_checkpoint": "చెక్‌పాయింట్ {name}",

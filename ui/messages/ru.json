@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "Лучший результат в отборочном тесте. В начале: {score}.",
   "posttrain_heading": "Обучение",
   "posttrain_goal": "Цель",
+  "posttrain_notes": "Заметки",
   "posttrain_method": "Метод",
   "posttrain_started_from": "Исходная точка",
   "posttrain_checkpoint": "Чекпойнт {name}",

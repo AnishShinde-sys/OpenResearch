@@ -21,38 +21,20 @@ pub async fn run(args: crate::ExpArgs) -> Result<()> {
         _ => "descendants",
     };
     match args.command {
-        ExpCommand::Select {
+        ExpCommand::Pick {
             exp_id,
-            checkpoint_id,
             run,
+            checkpoint,
         } => {
             invoke::<runs::commands::post_training::SelectExperimentRun>(
                 &ExperimentPath { id: exp_id },
                 &runs::commands::post_training::SelectRequest {
                     run_id: run,
-                    checkpoint_id,
+                    checkpoint_id: checkpoint,
                 },
             )
             .await?;
-            println!("Experiment result selected.");
-            Ok(())
-        }
-        ExpCommand::Retry {
-            exp_id,
-            run,
-            reason,
-        } => {
-            invoke::<runs::commands::post_training::RetryExperimentRun>(
-                &ExperimentPath { id: exp_id },
-                &runs::commands::post_training::RetryRequest {
-                    run_id: run,
-                    reason,
-                },
-            )
-            .await?;
-            println!(
-                "Recovery authorized. Send the existing worker back to its unchanged candidate."
-            );
+            println!("Checkpoint picked.");
             Ok(())
         }
         ExpCommand::Run(run) if run.estimate => crate::commands::exp_estimate::run(*run).await,

@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "选拔测试中的最佳得分。起始得分为 {score}。",
   "posttrain_heading": "训练",
   "posttrain_goal": "目标",
+  "posttrain_notes": "备注",
   "posttrain_method": "方法",
   "posttrain_started_from": "起点",
   "posttrain_checkpoint": "检查点 {name}",

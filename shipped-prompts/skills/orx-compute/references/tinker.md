@@ -39,7 +39,7 @@ orx exp run <expId> --backend tinker
   termination.
 
 A run stops after four hours unless `--timeout` sets another limit, such as `30m`.
-A post-training plan can set its own limit.
+A training experiment can set its own limit.
 There is no flavor, host, image or manifest option.
 The machine running orx must remain awake and connected while the controller is
 active.

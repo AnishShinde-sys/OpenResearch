@@ -214,11 +214,11 @@ impl Command for CreateRun {
                 &api.store(),
                 &experiment.id,
                 args.chat_session_id.as_deref(),
-                args.post_training_run.as_ref(),
-                None,
+                args.note.as_deref(),
             )
             .and_then(|trial| {
                 if let Some(trial) = trial {
+                    args.backend.get_or_insert_with(|| "tinker".into());
                     args.timeout = Some(crate::post_training::run_time_limit(
                         &trial,
                         args.timeout.as_deref(),
@@ -228,7 +228,7 @@ impl Command for CreateRun {
             })
         }
         .map_err(refused)?;
-        if args.post_training_run.is_some() || args.final_test {
+        if args.final_test {
             args.backend.get_or_insert_with(|| "tinker".into());
         }
         let (id, backend, warnings) = (cx.wiring.launch)(experiment.clone(), args)

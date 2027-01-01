@@ -225,7 +225,7 @@ impl RunsDb<'_> {
         before_rows: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
         if crate::post_training::get(self.0, id)?.is_some() {
-            return Err(anyhow!("Archive post-training experiments to preserve their evidence; they cannot be deleted individually."));
+            return Err(anyhow!("Archive training experiments to preserve their evidence; they cannot be deleted individually."));
         }
         if self.get_local_experiment(id)?.is_none() {
             return Err(anyhow!("Experiment {id} not found."));

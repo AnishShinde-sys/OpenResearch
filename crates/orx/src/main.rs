@@ -370,6 +370,40 @@ pub struct MetricsArgs {
 }
 
 #[derive(Args, Debug)]
+#[command(next_help_heading = "Training a model")]
+pub struct TrainingArgs {
+    /// What the experiment should achieve. Starts a training experiment.
+    #[arg(long, requires = "start")]
+    pub goal: Option<String>,
+    /// Start from this base model.
+    #[arg(long, group = "start", requires = "goal")]
+    pub model: Option<String>,
+    /// Start from a checkpoint this experiment saved: the picked one, unless --from-run or
+    /// --checkpoint says otherwise.
+    #[arg(long, group = "start", requires = "goal", value_name = "EXPERIMENT")]
+    pub from: Option<String>,
+    /// The run that saved the starting checkpoint.
+    #[arg(long, requires = "from", value_name = "RUN")]
+    pub from_run: Option<String>,
+    /// The starting checkpoint's id.
+    #[arg(long, requires = "from")]
+    pub checkpoint: Option<String>,
+    /// The test that scores it: a Tinker Cookbook benchmark, or a Python file of your own. Omit to
+    /// use the one its starting point used.
+    #[arg(long, requires = "goal", value_name = "NAME|FILE.py")]
+    pub test: Option<String>,
+    /// The longest any run may take, such as 90m or 8h. Runs stop after 4h without it.
+    #[arg(long, requires = "goal")]
+    pub time_limit: Option<String>,
+    /// The training method, such as sft or grpo. Shown in the tree.
+    #[arg(long, requires = "goal")]
+    pub method: Option<String>,
+    /// Anything worth recording, such as the data or settings.
+    #[arg(long, requires = "goal")]
+    pub note: Option<String>,
+}
+
+#[derive(Args, Debug)]
 pub struct CreateExperimentArgs {
     /// Project id from `orx projects`; defaults to the chat's or the current folder's project.
     pub project_id: Option<String>,
@@ -390,9 +424,8 @@ pub struct CreateExperimentArgs {
     /// Run command for the node. Omit to inherit from the parent/project default.
     #[arg(long = "run-command")]
     pub run_command: Option<String>,
-    /// JSON file defining the goal, method, configuration and limits of a post-training experiment.
-    #[arg(long = "post-training-plan")]
-    pub post_training_plan: Option<std::path::PathBuf>,
+    #[command(flatten)]
+    pub training: TrainingArgs,
 }
 
 #[derive(Args, Debug)]
@@ -503,21 +536,14 @@ pub struct ExpArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum ExpCommand {
-    /// Select this experiment's result after reviewing its worker's run evidence.
-    Select {
-        exp_id: String,
-        #[arg(long)]
-        checkpoint_id: Option<String>,
-        #[arg(long)]
-        run: String,
-    },
-    /// Authorize one recovery attempt of a failed run without changing its code or plan.
-    Retry {
+    /// Pick a training experiment's best checkpoint. You can change the pick later.
+    Pick {
         exp_id: String,
         #[arg(long)]
         run: String,
+        /// Omit for the last checkpoint the run saved.
         #[arg(long)]
-        reason: String,
+        checkpoint: Option<String>,
     },
     /// Hide ancestors, the selected experiment, or descendants.
     /// A later no-parent create starts a new baseline if all roots are archived.

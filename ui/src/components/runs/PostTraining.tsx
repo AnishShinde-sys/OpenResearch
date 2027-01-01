@@ -35,15 +35,16 @@ function OutcomeMark({ outcome }: { outcome: keyof typeof OUTCOMES }) {
   );
 }
 
-export function PostTrainingSummary({ summary: { method, best, outcome }, className }: { summary: Summary; className?: string }) {
+export function PostTrainingSummary({ summary: { method, test, best, outcome }, className }: { summary: Summary; className?: string }) {
   return (
     <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text", className)}>
-      <span className="text-subtext">{method}</span>
+      {method && <span className="text-subtext">{method}</span>}
       {best && (
         <span className="inline-flex items-center gap-1.5" title={m.posttrain_best_score_hint({ score: ltr(fmtScore(best.inputScore)) })}>
           <span className="sr-only">{m.posttrain_best_score()}</span>
           <span className="font-medium tabular-nums">{fmtScore(best.score)}</span>
           <ScoreChange {...best} />
+          {test && <span className="text-subtext wrap-anywhere">{ltr(test)}</span>}
         </span>
       )}
       {outcome && <OutcomeMark outcome={outcome} />}
@@ -67,8 +68,12 @@ export function PostTrainingDetails({ record, runs, source, chatDeleted, onOpenE
       <dl className="m-0 grid grid-cols-[max-content_minmax(0,_1fr)] gap-x-5 gap-y-2 text-sm [&_dt]:text-subtext [&_dd]:m-0 [&_dd]:text-text [&_dd]:wrap-anywhere">
         <dt>{m.posttrain_goal()}</dt>
         <dd>{plan.goal}</dd>
-        <dt>{m.posttrain_method()}</dt>
-        <dd>{plan.method.toUpperCase()}</dd>
+        {plan.method && (
+          <>
+            <dt>{m.posttrain_method()}</dt>
+            <dd>{plan.method.toUpperCase()}</dd>
+          </>
+        )}
         <dt>{m.posttrain_started_from()}</dt>
         <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>{input.checkpointId ? m.posttrain_checkpoint({ name: ltr(input.checkpointId) }) : m.posttrain_base_model({ name: ltr(input.baseModel) })}</span>
@@ -78,8 +83,18 @@ export function PostTrainingDetails({ record, runs, source, chatDeleted, onOpenE
             </InlineLink>
           )}
         </dd>
-        <dt>{m.posttrain_picking_test()}</dt>
-        <dd>{plan.evaluationSuite}</dd>
+        {plan.test && (
+          <>
+            <dt>{m.posttrain_picking_test()}</dt>
+            <dd>{ltr(plan.test)}</dd>
+          </>
+        )}
+        {plan.note && (
+          <>
+            <dt>{m.posttrain_notes()}</dt>
+            <dd className="whitespace-pre-wrap">{plan.note}</dd>
+          </>
+        )}
         {finalTest && (
           <>
             <dt>{m.posttrain_final_test()}</dt>
@@ -90,15 +105,17 @@ export function PostTrainingDetails({ record, runs, source, chatDeleted, onOpenE
       </dl>
       {record.runs.map((planned, index) => {
         const run = runs.find(({ id }) => id === planned.runId);
-        const result = pickingResult(record, planned);
+        const result = pickingResult(planned);
+        const inputScore = result?.inputScore;
         const number = ltr(fmtNumber(index + 1));
         return (
           <div key={planned.runId} className="mt-4 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h3 className="m-0 text-sm font-medium text-text">{capitalized(m.run_number({ number }))}</h3>
               {run && <StatusBadge {...runDisplay(run)} />}
-              <span className="text-subtext">{result ? m.posttrain_started_at({ score: ltr(fmtScore(result.inputScore)) }) : m.posttrain_no_score()}</span>
+              <span className="text-subtext">{typeof inputScore === "number" ? m.posttrain_started_at({ score: ltr(fmtScore(inputScore)) }) : m.posttrain_no_score()}</span>
             </div>
+            {planned.note && <p className="m-0 mt-1 text-subtext whitespace-pre-wrap wrap-anywhere">{planned.note}</p>}
             {result && (
               <ul className="m-0 mt-1 list-none divide-y divide-border-variant p-0" aria-label={m.posttrain_checkpoints_of({ number })}>
                 {result.checkpoints.map((saved) => (
@@ -107,8 +124,8 @@ export function PostTrainingDetails({ record, runs, source, chatDeleted, onOpenE
                       <code className="min-w-0 text-xs text-text wrap-anywhere">{saved.id}</code>
                       {record.selectedRunId === planned.runId && record.outputCheckpointId === saved.id && <OutcomeMark outcome="selected" />}
                     </span>
-                    <span className="font-medium text-text tabular-nums">{fmtScore(saved.score)}</span>
-                    <ScoreChange score={saved.score} inputScore={result.inputScore} />
+                    <span className="font-medium text-text tabular-nums">{typeof saved.score === "number" && fmtScore(saved.score)}</span>
+                    <span>{typeof saved.score === "number" && typeof inputScore === "number" && <ScoreChange score={saved.score} inputScore={inputScore} />}</span>
                     <Button
                       size="small"
                       disabled={chatDeleted}

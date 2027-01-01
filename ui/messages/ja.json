@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "選考テストの最高スコア。開始時は {score}。",
   "posttrain_heading": "トレーニング",
   "posttrain_goal": "目標",
+  "posttrain_notes": "メモ",
   "posttrain_method": "手法",
   "posttrain_started_from": "開始点",
   "posttrain_checkpoint": "チェックポイント {name}",

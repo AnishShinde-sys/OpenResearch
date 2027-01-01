@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "أفضل نتيجة في اختبار الاختيار. كانت البداية عند {score}.",
   "posttrain_heading": "التدريب",
   "posttrain_goal": "الهدف",
+  "posttrain_notes": "ملاحظات",
   "posttrain_method": "الطريقة",
   "posttrain_started_from": "بدأت من",
   "posttrain_checkpoint": "نقطة الحفظ {name}",

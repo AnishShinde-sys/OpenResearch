@@ -3237,6 +3237,7 @@
   "posttrain_best_score_hint": "Best score on the picking test. Started at {score}.",
   "posttrain_heading": "Training",
   "posttrain_goal": "Goal",
+  "posttrain_notes": "Notes",
   "posttrain_method": "Method",
   "posttrain_started_from": "Started from",
   "posttrain_checkpoint": "Checkpoint {name}",
