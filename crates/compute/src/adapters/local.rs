@@ -213,6 +213,23 @@ impl Local {
                     crate::jobs::tinker::resolve_api_key()?,
                 );
             }
+            let payload = match env.get("ORX_POSTTRAIN_SPLIT").map(String::as_str) {
+                None => payload,
+                Some(split) => {
+                    let train = (split != "final").then_some(payload.as_str());
+                    let script = crate::jobs::tinker::scored_script(train);
+                    for (key, file) in [
+                        (
+                            "ORX_POSTTRAIN_CHECKPOINTS",
+                            crate::jobs::tinker::CHECKPOINTS_FILE,
+                        ),
+                        ("ORX_POSTTRAIN_RESULT", crate::jobs::tinker::RESULT_FILE),
+                    ] {
+                        env.insert(key.into(), dir.join(file).to_string_lossy().into_owned());
+                    }
+                    script
+                }
+            };
             let mut env = crate::jobs::default_python_env(&env);
             if let Some(path) =
                 system::process::path_with_toolchain(system::shell_env::search_path())
@@ -260,6 +277,7 @@ impl Local {
                         env: env.clone(),
                         source: None,
                         cancel_sh: None,
+                        timeout_seconds: intent.launch.options["timeout_seconds"].as_u64(),
                     },
                 )?;
             }
@@ -306,7 +324,11 @@ impl Local {
         {
             let payload = format!("{}{}", localbox::python::prelude(&dir)?, payload);
             fs::write(dir.join("payload.sh"), payload)?;
-            let script = "#!/usr/bin/env bash\nread -r ready || exit 98\nbash payload.sh > log 2>&1\ncode=$?\nprintf '%s\\n' \"$code\" > exit_code.part\nmv exit_code.part exit_code\nexit \"$code\"\n";
+            let limit = match intent.launch.options["timeout_seconds"].as_u64() {
+                Some(seconds) => format!("timeout -k 10 {seconds} "),
+                None => String::new(),
+            };
+            let script = format!("#!/usr/bin/env bash\nread -r ready || exit 98\n{limit}bash payload.sh > log 2>&1\ncode=$?\nprintf '%s\\n' \"$code\" > exit_code.part\nmv exit_code.part exit_code\nexit \"$code\"\n");
             fs::write(dir.join("run.sh"), script)?;
             let script_path = system::paths::canonicalize(dir.join("run.sh"))?;
             fs::write(

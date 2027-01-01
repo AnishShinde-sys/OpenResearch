@@ -1433,6 +1433,7 @@ impl super::Runs {
     ) -> Result<String> {
         let chat_session = args.chat_session_id.clone();
         let post_training_run = args.post_training_run.clone();
+        let final_test = args.final_test;
         let (durable, inserted) = tokio::sync::oneshot::channel::<()>();
         let submitted = super::submit::submit(self.owners, &args, |mut submission| async move {
             let key = Key::of_launch(&submission.launch)?;
@@ -1457,6 +1458,7 @@ impl super::Runs {
             ));
             self.engine.insert(SubmittingRun {
                 post_training_run: post_training_run.as_ref(),
+                final_test,
                 id: &submission.run_id,
                 experiment_id: &submission.experiment.id,
                 project_id: &submission.experiment.project_id,

@@ -10457,6 +10457,11 @@
           "description": "An extra `#SBATCH` line for this run, such as --sbatch-arg='--rsc g=1'; repeatable,\nwritten after the saved ones. Options orx writes itself are refused.",
           "default": []
         },
+        "finalTest": {
+          "type": "boolean",
+          "description": "Score this post-training experiment's selected checkpoint on the final test. Works once per project.",
+          "default": false
+        },
         "force": {
           "type": "boolean",
           "description": "Launch even when another run is already in flight for this experiment.",
@@ -10571,6 +10576,16 @@
           "items": {
             "$ref": "#/$defs/Retry"
           }
+        },
+        "finalTest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FinalTest"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -10603,12 +10618,19 @@
             "$ref": "#/$defs/LocalExperiment"
           }
         },
+        "postTraining": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Experiment"
+          }
+        },
         "project": {
           "$ref": "#/$defs/ProjectView"
         }
       },
       "required": [
         "experiments",
+        "postTraining",
         "project"
       ]
     },
@@ -10829,6 +10851,24 @@
           "type": "boolean"
         }
       }
+    },
+    "FinalTest": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "runId"
+      ]
     },
     "FlagChosen": {
       "type": "object",
@@ -13435,6 +13475,18 @@
             "experiment": {
               "type": "string"
             },
+            "run": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checkpoint": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "type": {
               "type": "string",
               "const": "checkpoint"
@@ -13538,6 +13590,12 @@
           "type": "string"
         },
         "checkpointId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checkpointPath": {
           "type": [
             "string",
             "null"
@@ -15308,6 +15366,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunResult"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },
@@ -17451,6 +17519,33 @@
         "id"
       ]
     },
+    "RunResult": {
+      "type": "object",
+      "properties": {
+        "evaluationSuite": {
+          "type": "string"
+        },
+        "split": {
+          "$ref": "#/$defs/Split"
+        },
+        "inputScore": {
+          "type": "number",
+          "format": "double"
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SavedCheckpoint"
+          }
+        }
+      },
+      "required": [
+        "evaluationSuite",
+        "split",
+        "inputScore",
+        "checkpoints"
+      ]
+    },
     "RunRows": {
       "type": "object",
       "properties": {
@@ -17638,6 +17733,26 @@
       },
       "required": [
         "host"
+      ]
+    },
+    "SavedCheckpoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "statePath": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "id",
+        "statePath",
+        "score"
       ]
     },
     "SavedEnvVar": {
@@ -19925,6 +20040,13 @@
         "sbatchArgs",
         "requestOneTask",
         "hosts"
+      ]
+    },
+    "Split": {
+      "type": "string",
+      "enum": [
+        "picking",
+        "final"
       ]
     },
     "SshConfigFile": {

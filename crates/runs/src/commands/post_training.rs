@@ -29,15 +29,34 @@ impl Command for SelectExperimentRun {
         ExperimentPath { id }: ExperimentPath,
         request: SelectRequest,
     ) -> Result<Self::Output, ApiError> {
+        let chat = cx.chat?;
+        let (experiment, checkpoint) = {
+            let store = Store::open()?;
+            let experiment = crate::resolve::resolve_experiment(&store, &id)?;
+            let checkpoint = crate::post_training::selectable_checkpoint(
+                &store,
+                &experiment.id,
+                chat.as_deref(),
+                &request.run_id,
+                request.checkpoint_id.as_deref(),
+            )
+            .map_err(refused)?;
+            (experiment, checkpoint)
+        };
+        compute::jobs::tinker::verify_checkpoint(
+            &checkpoint.saved.state_path,
+            &checkpoint.base_model,
+        )
+        .await
+        .map_err(refused)?;
         let store = Store::open()?;
-        let experiment = crate::resolve::resolve_experiment(&store, &id)?;
         let _admission = cx.host.admit(Admit::Project(&experiment.project_id))?;
         crate::post_training::select_run(
             &store,
             &experiment.id,
-            cx.chat?.as_deref(),
+            chat.as_deref(),
             &request.run_id,
-            request.checkpoint_id.as_deref(),
+            &checkpoint.saved,
         )
         .map_err(refused)
     }

@@ -27,6 +27,19 @@ fn saved_run_env(run: &compute::StoredRun) -> Result<std::collections::HashMap<S
         .and_then(|store| {
             let mut env = projects::env::saved(&store, &run.project_id)?;
             if let Some(trial) = crate::post_training::get(&store, &run.experiment_id)? {
+                if trial.is_final_test(&run.id) {
+                    env.insert("ORX_POSTTRAIN_SPLIT".into(), "final".into());
+                    env.insert(
+                        "ORX_POSTTRAIN_PLAN".into(),
+                        serde_json::to_string(&trial.plan)?,
+                    );
+                    env.insert(
+                        "ORX_POSTTRAIN_INPUT".into(),
+                        serde_json::to_string(&trial.selected_source()?)?,
+                    );
+                    return Ok(env);
+                }
+                env.insert("ORX_POSTTRAIN_SPLIT".into(), "picking".into());
                 let planned = trial
                     .runs
                     .iter()

@@ -147,6 +147,82 @@ pub(crate) async fn resolve_current_project(request: Request, next: Next) -> Res
     }
 }
 
+pub(crate) async fn confine_worker(request: Request, next: Next) -> Response {
+    let chat = match Caller::from_headers(request.headers()) {
+        Ok(caller) => caller.chat_session_id,
+        Err(error) => return error.into_response(),
+    };
+    let Some(chat) = chat else {
+        return next.run(request).await;
+    };
+    let (method, uri) = (request.method().clone(), request.uri().clone());
+    match blocking_api(move || refuse_outside_assignment(&chat, &method, &uri)).await {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_response(),
+    }
+}
+
+fn refuse_outside_assignment(
+    chat: &str,
+    method: &axum::http::Method,
+    uri: &Uri,
+) -> std::result::Result<(), ApiError> {
+    let store = Store::open()?;
+    let Some(assigned) = runs::post_training::worker_assignment(&store, chat)? else {
+        return Ok(());
+    };
+    let refusal = || {
+        ApiError(
+            StatusCode::FORBIDDEN,
+            "A post-training worker can see only its own experiment, runs and chat.".into(),
+        )
+    };
+    let own_run = |id: &str| -> std::result::Result<bool, ApiError> {
+        Ok(runs::resolve::resolve_run(&store, id)?.experiment_id == assigned.experiment_id)
+    };
+    let own_experiment = |id: &str| -> std::result::Result<bool, ApiError> {
+        Ok(runs::resolve::resolve_experiment(&store, id)?.id == assigned.experiment_id)
+    };
+    let decode = |part: &str| {
+        urlencoding::decode(part)
+            .map(std::borrow::Cow::into_owned)
+            .map_err(|_| bad_request("This address is not valid text."))
+    };
+    let parts = uri
+        .path()
+        .trim_matches('/')
+        .split('/')
+        .map(decode)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let reads = method == axum::http::Method::GET;
+    let allowed = match parts.as_slice() {
+        ["api", "experiments", id, ..] => own_experiment(id)?,
+        ["api", "runs"] if reads => {
+            let query =
+                axum::extract::Query::<std::collections::HashMap<String, String>>::try_from_uri(
+                    uri,
+                )
+                .map_err(|_| bad_request("This run filter is not valid."))?;
+            match (query.get("run"), query.get("experiment")) {
+                (Some(run), _) => own_run(run)?,
+                (None, Some(experiment)) => own_experiment(experiment)?,
+                (None, None) => false,
+            }
+        }
+        ["api", "runs", id, ..] => own_run(id)?,
+        ["api", "projects", _, "runs" | "experiments", ..] => !reads,
+        ["api", "chat", "sessions"] => false,
+        ["api", "chat", "sessions", id, ..] => *id == chat,
+        _ => true,
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(refusal())
+    }
+}
+
 async fn current_project_uri(parts: &mut Parts, rest: &str) -> std::result::Result<Uri, ApiError> {
     let caller = Caller::from_request_parts(parts, &()).await?;
     let id = blocking_api(move || {

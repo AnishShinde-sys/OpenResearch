@@ -8,7 +8,8 @@ environment and shares its CPU, RAM, and GPU with other work.
 orx exp run <expId> --backend local
 ```
 
-- There is no flavor, host, image, or timeout flag.
+- There is no flavor, host or image flag. `--timeout` stops the run after that long;
+  without it there is no limit.
 - Prefer this backend for small or CPU-scale work; use remote compute for heavy
   jobs unless the user requests otherwise.
 - The committed files are written from git into an isolated run directory before

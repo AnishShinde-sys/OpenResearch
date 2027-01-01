@@ -303,6 +303,7 @@ impl Ssh {
             env,
             source: None,
             cancel_sh,
+            timeout_seconds: None,
         })
     }
 
@@ -463,6 +464,13 @@ pub(super) fn observations(run: String, summary: &Summary) -> Vec<(String, Obser
                 },
             }
         }
+        RunState::Exited { receipt } if receipt.reason == ExitReason::TimedOut => {
+            Observation::Failed {
+                started_at: None,
+                finished_at: receipt.finished_at,
+                reason: "The run reached its time limit and was stopped.".into(),
+            }
+        }
         RunState::Exited { receipt } => Observation::Exited {
             started_at: None,
             finished_at: receipt.finished_at,
@@ -511,7 +519,9 @@ pub(super) fn observations(run: String, summary: &Summary) -> Vec<(String, Obser
         std::vec::Vec::is_empty,
     );
     if let (Some(processes), RunState::Exited { receipt }) = (processes, &summary.state) {
-        if receipt.reason == ExitReason::Exited && !processes.is_empty() {
+        if matches!(receipt.reason, ExitReason::Exited | ExitReason::TimedOut)
+            && !processes.is_empty()
+        {
             result.push((
                 run.clone(),
                 Observation::Lingering {

@@ -278,13 +278,13 @@ export type ErrorDetail = { error: string; code: FileChangedCode; currentVersion
 
 export type Estimated = { text: string };
 
-export type ExpRunArgs = { postTrainingRun?: PostTrainingRunPlan | null; experimentId: string; disk?: number | null; provider?: string | null; backend?: string | null; flavor?: string | null; org?: string | null; host?: string | null; container?: string | null; noContainer?: boolean; manifest?: string | null; image?: string | null; timeout?: string | null; cpus?: number | null; mem?: string | null; partition?: string | null; qos?: string | null; nodelist?: string | null; constraint?: string | null; exclude?: string | null; sbatchArgs?: string[]; force?: boolean; invocationContext?: string | null; agentOrigin?: string | null; codexThreadId?: string | null; callerConfigDir?: string | null; callerPythonOverrides?: Record<string, string>; callerComputeSettings?: Record<string, string | null> | null };
+export type ExpRunArgs = { postTrainingRun?: PostTrainingRunPlan | null; experimentId: string; disk?: number | null; provider?: string | null; backend?: string | null; flavor?: string | null; org?: string | null; host?: string | null; container?: string | null; noContainer?: boolean; manifest?: string | null; image?: string | null; timeout?: string | null; cpus?: number | null; mem?: string | null; partition?: string | null; qos?: string | null; nodelist?: string | null; constraint?: string | null; exclude?: string | null; sbatchArgs?: string[]; finalTest?: boolean; force?: boolean; invocationContext?: string | null; agentOrigin?: string | null; codexThreadId?: string | null; callerConfigDir?: string | null; callerPythonOverrides?: Record<string, string>; callerComputeSettings?: Record<string, string | null> | null };
 
-export type Experiment = { experimentId: string; orchestratorChatId: string; workerChatId?: string | null; plan: ExperimentPlan; input: ModelSource; baseCommit: string; runs: PlannedRun[]; selectedRunId?: string | null; outputCheckpointId?: string | null; retryAfterRunId?: string | null; retries: Retry[] };
+export type Experiment = { experimentId: string; orchestratorChatId: string; workerChatId?: string | null; plan: ExperimentPlan; input: ModelSource; baseCommit: string; runs: PlannedRun[]; selectedRunId?: string | null; outputCheckpointId?: string | null; retryAfterRunId?: string | null; retries: Retry[]; finalTest?: FinalTest | null };
 
 export type ExperimentDetail = { experiment: LocalExperiment };
 
-export type ExperimentList = { experiments: LocalExperiment[]; project: ProjectView };
+export type ExperimentList = { experiments: LocalExperiment[]; postTraining: Experiment[]; project: ProjectView };
 
 export type ExperimentPath = { id: string };
 
@@ -315,6 +315,8 @@ export type FileSource = "repo" | "artifacts" | "abs";
 export type FilesView = "files" | "changes";
 
 export type Filter = { project?: string | null; experiment?: string | null; run?: string | null; wait?: boolean; follow?: boolean };
+
+export type FinalTest = { runId: string; score?: number | null };
 
 export type FlagChosen = { flag: unknown; run: ApiRun };
 
@@ -492,13 +494,13 @@ export type ModalTokenSource = "env" | "syncedEnv" | "modalToml";
 
 export type ModelFeed = { featured: FeaturedModel[]; nudge: ModelNudge | null; releases?: Record<string, string> };
 
-export type ModelInput = { model: string; type: "base" } | { experiment: string; type: "checkpoint" };
+export type ModelInput = { model: string; type: "base" } | { experiment: string; run?: string | null; checkpoint?: string | null; type: "checkpoint" };
 
 export type ModelName = { key: string; family: string; series: string; version: number[] | null; label: string; variant: ModelVariant; variantRank: number; superseded: boolean };
 
 export type ModelNudge = { id: string; model: string; kind: NudgeKind; until?: string | null; message?: string | null; colors: NudgeColors };
 
-export type ModelSource = { baseModel: string; checkpointId?: string | null; sourceExperimentId?: string | null; sourceRunId?: string | null };
+export type ModelSource = { baseModel: string; checkpointId?: string | null; checkpointPath?: string | null; sourceExperimentId?: string | null; sourceRunId?: string | null };
 
 export type ModelVariant = { effort: string | null; speed: string | null; fast: boolean; thinking: boolean; context: string | null };
 
@@ -624,7 +626,7 @@ export type PlanUsage = { harness: HarnessId; profile?: string | null; plan: str
 
 export type PlanWindow = { minutes: number | null; model: string | null; remainingPercent: number; resetsAt: string | null };
 
-export type PlannedRun = { runId: string; plan: PostTrainingRunPlan; retryOf?: string | null };
+export type PlannedRun = { runId: string; plan: PostTrainingRunPlan; retryOf?: string | null; result?: RunResult | null };
 
 export type PostReply = { post: StoredSwarmPost };
 
@@ -792,6 +794,8 @@ export type RunOutcome = { by: StopBy; at: number; reason: string | null; rule?:
 
 export type RunPath = { id: string };
 
+export type RunResult = { evaluationSuite: string; split: Split; inputScore: number; checkpoints: SavedCheckpoint[] };
+
 export type RunRows = { runs: StoredRun[] };
 
 export type RunStatus = "submitting" | "starting" | "running" | "done" | "failed" | "cancelled" | "lost";
@@ -813,6 +817,8 @@ export type SaveSshConfigReq = { content: string; previousContent: string };
 export type SaveSshDefaultReq = { host?: string | null };
 
 export type SaveSshSettingsReq = { host: string; container?: string | null; remoteRoot?: string | null; keepRemoteRuns?: boolean | null };
+
+export type SavedCheckpoint = { id: string; statePath: string; score: number };
 
 export type SavedEnvVar = { envKey: string; projectId?: string | null };
 
@@ -967,6 +973,8 @@ export type SlurmPreflightReq = { host: string };
 export type SlurmSaveError = ErrorDetail;
 
 export type SlurmSettings = { host?: string | null; partition?: string | null; account?: string | null; qos?: string | null; timeLimit?: string | null; cpusPerTask?: number | null; mem?: string | null; remoteRoot?: string | null; keepRemoteRuns: boolean; sbatchArgs: string[]; requestOneTask: boolean; hosts: SshHost[] };
+
+export type Split = "picking" | "final";
 
 export type SshConfigFile = { path: string; content: string };
 

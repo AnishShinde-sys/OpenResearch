@@ -177,6 +177,14 @@ impl RunsDb<'_> {
         Ok(())
     }
 
+    pub fn mark_experiment_changed(self, id: &str) -> Result<()> {
+        use schema::local_experiments;
+        diesel::update(local_experiments::table.find(id))
+            .set(local_experiments::updated_at.eq(bumped_updated_at()))
+            .execute(&mut *self.conn())?;
+        Ok(())
+    }
+
     pub fn set_experiments_archived(self, ids: &[String], archived: bool) -> Result<Vec<String>> {
         use schema::local_experiments;
         let tx = self.begin_immediate()?;

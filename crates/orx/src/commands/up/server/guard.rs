@@ -17,6 +17,7 @@ pub(in crate::commands::up) fn server_router(
         app,
     ));
     let app = app
+        .layer(middleware::from_fn(caller::confine_worker))
         .layer(middleware::from_fn(caller::refuse_other_versions))
         .layer(middleware::from_fn(track_active))
         .layer(middleware::from_fn_with_state(

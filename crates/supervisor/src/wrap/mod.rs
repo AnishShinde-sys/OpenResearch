@@ -151,6 +151,9 @@ pub fn wrap(dir: &Path, keep_awake: bool) -> io::Result<()> {
         Err(error) => return spawn_failed(step("start bash run.sh")(error)),
     };
     let child_pid = child.id();
+    let deadline = intent
+        .timeout_seconds
+        .and_then(|seconds| Instant::now().checked_add(Duration::from_secs(seconds)));
     drop(command);
     drop(child);
     let mut direct_status = None;
@@ -167,7 +170,11 @@ pub fn wrap(dir: &Path, keep_awake: bool) -> io::Result<()> {
             && retry(dir, child_pid, &mut direct_status, |_, _| {
                 dir.join("cleanup.req").try_exists()
             })?;
-        if cancel || cleanup || stopping {
+        let timed_out = lingering.is_none()
+            && !cancel
+            && direct_status.is_none()
+            && deadline.is_some_and(|deadline| Instant::now() >= deadline);
+        if cancel || timed_out || cleanup || stopping {
             let (scan, no_children) = stop(
                 dir,
                 &identity,
@@ -183,16 +190,16 @@ pub fn wrap(dir: &Path, keep_awake: bool) -> io::Result<()> {
                 .iter()
                 .map(processes::Process::survivor)
                 .collect();
-            if cancel {
+            if cancel || timed_out {
+                let reason = if cancel {
+                    ExitReason::Cancelled
+                } else {
+                    ExitReason::TimedOut
+                };
                 retry(dir, child_pid, &mut direct_status, |_, status| {
                     publish(
                         &dir.join("exit.json"),
-                        &exit_receipt(
-                            status,
-                            ExitReason::Cancelled,
-                            processes.clone(),
-                            outcome.clone(),
-                        ),
+                        &exit_receipt(status, reason.clone(), processes.clone(), outcome.clone()),
                     )
                 })?;
                 drop(awake.take());
