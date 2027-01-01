@@ -36,6 +36,7 @@ pub async fn run(args: crate::ProjectArgs) -> Result<()> {
             let ExperimentList {
                 project,
                 mut experiments,
+                ..
             } = invoke::<ListExperiments>(&at(&project_id), &()).await?;
             let project = project.project;
             let id = &project.id;

@@ -16,8 +16,14 @@ pub struct Gym {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ModelInput {
-    Base { model: String },
-    Checkpoint { experiment: String },
+    Base {
+        model: String,
+    },
+    Checkpoint {
+        experiment: String,
+        run: Option<String>,
+        checkpoint: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -38,6 +44,8 @@ pub struct ExperimentPlan {
 pub struct ModelSource {
     pub base_model: String,
     pub checkpoint_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_path: Option<String>,
     pub source_experiment_id: Option<String>,
     pub source_run_id: Option<String>,
 }
@@ -50,12 +58,62 @@ pub struct Retry {
     pub requested_at: i64,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedCheckpoint {
+    pub id: String,
+    pub state_path: String,
+    pub score: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RunResult {
+    pub evaluation_suite: String,
+    pub split: Split,
+    pub input_score: f64,
+    pub checkpoints: Vec<SavedCheckpoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Split {
+    Picking,
+    Final,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FinalTest {
+    pub run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+}
+
+impl RunResult {
+    fn checkpoint(&self, id: Option<&str>) -> Result<&SavedCheckpoint> {
+        match id {
+            Some(id) => self
+                .checkpoints
+                .iter()
+                .find(|saved| saved.id == id)
+                .ok_or_else(|| anyhow!("The run saved no checkpoint named {id}.")),
+            None => self
+                .checkpoints
+                .last()
+                .ok_or_else(|| anyhow!("The run saved no checkpoint.")),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedRun {
     pub run_id: String,
     pub plan: PostTrainingRunPlan,
     pub retry_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<RunResult>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -72,6 +130,31 @@ pub struct Experiment {
     pub output_checkpoint_id: Option<String>,
     pub retry_after_run_id: Option<String>,
     pub retries: Vec<Retry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_test: Option<FinalTest>,
+}
+
+impl Experiment {
+    pub fn is_final_test(&self, run_id: &str) -> bool {
+        self.final_test
+            .as_ref()
+            .is_some_and(|test| test.run_id == run_id)
+    }
+
+    pub fn selected_source(&self) -> Result<ModelSource> {
+        let run_id = self
+            .selected_run_id
+            .as_deref()
+            .ok_or_else(|| anyhow!("Select this experiment's result first."))?;
+        let saved = run_result(self, run_id)?.checkpoint(self.output_checkpoint_id.as_deref())?;
+        Ok(ModelSource {
+            base_model: self.input.base_model.clone(),
+            checkpoint_id: Some(saved.id.clone()),
+            checkpoint_path: Some(saved.state_path.clone()),
+            source_experiment_id: Some(self.experiment_id.clone()),
+            source_run_id: Some(run_id.into()),
+        })
+    }
 }
 
 fn nonempty(value: &str, name: &str) -> Result<()> {
@@ -79,6 +162,71 @@ fn nonempty(value: &str, name: &str) -> Result<()> {
         bail!("The post-training plan needs {name}.");
     }
     Ok(())
+}
+
+fn read_result(store: &Store, run_id: &str) -> Result<Option<RunResult>> {
+    let path = store
+        .data_dir()
+        .join("local-runs")
+        .join(run_id)
+        .join(compute::jobs::tinker::RESULT_FILE);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => bail!("Could not read {}: {error}", path.display()),
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|error| anyhow!("Run {run_id} wrote an invalid {}: {error}", path.display()))
+}
+
+fn load_results(store: &Store, record: &mut Experiment) -> Result<()> {
+    for run in &mut record.runs {
+        if run.result.is_none() {
+            run.result = read_result(store, &run.run_id)?;
+        }
+    }
+    if let Some(test) = &mut record.final_test {
+        if test.score.is_none() {
+            test.score = read_result(store, &test.run_id)?.map(|result| result.input_score);
+        }
+    }
+    Ok(())
+}
+
+pub fn in_project(store: &Store, project: &str) -> Result<Vec<Experiment>> {
+    crate::db::experiments(store, project)?
+        .iter()
+        .filter_map(|experiment| with_results(store, &experiment.id).transpose())
+        .collect()
+}
+
+pub fn with_results(store: &Store, experiment: &str) -> Result<Option<Experiment>> {
+    let mut record = get(store, experiment)?;
+    if let Some(record) = &mut record {
+        load_results(store, record)?;
+    }
+    Ok(record)
+}
+
+fn run_result<'a>(record: &'a Experiment, run_id: &str) -> Result<&'a RunResult> {
+    let result = record
+        .runs
+        .iter()
+        .find(|run| run.run_id == run_id)
+        .and_then(|run| run.result.as_ref())
+        .ok_or_else(|| anyhow!("Run {run_id} reported no score or checkpoint."))?;
+    if result.split != Split::Picking {
+        bail!("Run {run_id} was not scored on the picking test.");
+    }
+    if result.evaluation_suite != record.plan.evaluation_suite {
+        bail!(
+            "Run {run_id} was scored on {}, not this experiment's {}.",
+            result.evaluation_suite,
+            record.plan.evaluation_suite
+        );
+    }
+    Ok(result)
 }
 
 pub fn get(store: &Store, experiment: &str) -> Result<Option<Experiment>> {
@@ -94,7 +242,7 @@ fn save(store: &Store, experiment: &Experiment) -> Result<()> {
     diesel::update(experiments::table.find(&experiment.experiment_id))
         .set(experiments::record_json.eq(serde_json::to_value(experiment)?))
         .execute(&mut *store.conn())?;
-    Ok(())
+    RunsDb(store).mark_experiment_changed(&experiment.experiment_id)
 }
 
 pub fn worker_assignment(store: &Store, chat: &str) -> Result<Option<Experiment>> {
@@ -151,29 +299,42 @@ pub fn prepare(
             ModelSource {
                 base_model: model.clone(),
                 checkpoint_id: None,
+                checkpoint_path: None,
                 source_experiment_id: None,
                 source_run_id: None,
             }
         }
-        ModelInput::Checkpoint { experiment } => {
+        ModelInput::Checkpoint {
+            experiment,
+            run,
+            checkpoint,
+        } => {
             let source = crate::resolve::resolve_experiment(store, experiment)?;
             if source.project_id != project.id {
                 bail!("The input checkpoint must belong to this project.");
             }
-            let selected = get(store, &source.id)?
+            if parent.map(|parent| &parent.id) != Some(&source.id) {
+                bail!("Create this experiment under the one that saved its checkpoint, so its code and model come from the same place.");
+            }
+            let record = with_results(store, &source.id)?
                 .ok_or_else(|| anyhow!("The source has no post-training checkpoint record."))?;
-            let checkpoint = selected.output_checkpoint_id.ok_or_else(|| {
-                anyhow!(
-                    "The source has no selected checkpoint. Select its output before branching."
-                )
-            })?;
-            let source_run = selected
-                .selected_run_id
-                .ok_or_else(|| anyhow!("The source has no selected run."))?;
+            let (source_run, checkpoint) = match run {
+                Some(run) => (run.clone(), checkpoint.as_deref()),
+                None => (
+                    record.selected_run_id.clone().ok_or_else(|| {
+                        anyhow!("The source has no selected run. Name the run to branch from.")
+                    })?,
+                    checkpoint
+                        .as_deref()
+                        .or(record.output_checkpoint_id.as_deref()),
+                ),
+            };
             completed_run(store, &source.id, &source_run)?;
+            let saved = run_result(&record, &source_run)?.checkpoint(checkpoint)?;
             ModelSource {
-                base_model: selected.input.base_model,
-                checkpoint_id: Some(checkpoint),
+                checkpoint_id: Some(saved.id.clone()),
+                checkpoint_path: Some(saved.state_path.clone()),
+                base_model: record.input.base_model,
                 source_experiment_id: Some(source.id),
                 source_run_id: Some(source_run),
             }
@@ -185,9 +346,10 @@ pub fn prepare(
                 Some(selected) => completed_run(
                     store,
                     &parent.id,
-                    selected
-                        .selected_run_id
+                    input
+                        .source_run_id
                         .as_deref()
+                        .or(selected.selected_run_id.as_deref())
                         .ok_or_else(|| anyhow!("Select the parent's result before branching."))?,
                 )?,
                 None => RunsDb(store)
@@ -214,6 +376,7 @@ pub fn prepare(
         output_checkpoint_id: None,
         retry_after_run_id: None,
         retries: Vec::new(),
+        final_test: None,
     })
 }
 
@@ -328,6 +491,39 @@ pub fn check_launch(
     Ok(Some(record))
 }
 
+pub fn start_final_test(
+    store: &Store,
+    experiment: &str,
+    caller: Option<&str>,
+) -> Result<Experiment> {
+    let record = owned(store, experiment, caller)?;
+    record.selected_source()?;
+    let project = RunsDb(store)
+        .get_local_experiment(experiment)?
+        .ok_or_else(|| anyhow!("This experiment no longer exists."))?
+        .project_id;
+    for tested in in_project(store, &project)? {
+        let Some(test) = &tested.final_test else {
+            continue;
+        };
+        let run = RunsDb(store)
+            .get_run(&test.run_id)?
+            .ok_or_else(|| anyhow!("Final test run {} is missing.", test.run_id))?;
+        if !matches!(run.status.as_str(), "failed" | "cancelled") || test.score.is_some() {
+            bail!("This project's final test has already been used by run {}. It runs once so its score stays honest.", test.run_id);
+        }
+    }
+    Ok(record)
+}
+
+pub fn record_final_test(store: &Store, mut experiment: Experiment, run_id: &str) -> Result<()> {
+    experiment.final_test = Some(FinalTest {
+        run_id: run_id.into(),
+        score: None,
+    });
+    save(store, &experiment)
+}
+
 pub fn record_run(
     store: &Store,
     mut experiment: Experiment,
@@ -338,6 +534,7 @@ pub fn record_run(
         run_id: run_id.into(),
         plan,
         retry_of: experiment.retry_after_run_id.take(),
+        result: None,
     });
     save(store, &experiment)
 }
@@ -412,31 +609,53 @@ fn require_stopped(store: &Store, runs: &[compute::StoredRun]) -> Result<()> {
     Ok(())
 }
 
-pub fn select_run(
+pub struct SelectableCheckpoint {
+    pub saved: SavedCheckpoint,
+    pub base_model: String,
+}
+
+pub fn selectable_checkpoint(
     store: &Store,
     experiment: &str,
     caller: Option<&str>,
     run_id: &str,
     checkpoint: Option<&str>,
+) -> Result<SelectableCheckpoint> {
+    let mut record = owned(store, experiment, caller)?;
+    completed_run(store, experiment, run_id)?;
+    load_results(store, &mut record)?;
+    Ok(SelectableCheckpoint {
+        saved: run_result(&record, run_id)?.checkpoint(checkpoint)?.clone(),
+        base_model: record.input.base_model,
+    })
+}
+
+pub fn select_run(
+    store: &Store,
+    experiment: &str,
+    caller: Option<&str>,
+    run_id: &str,
+    checkpoint: &SavedCheckpoint,
 ) -> Result<Experiment> {
-    if let Some(checkpoint) = checkpoint {
-        nonempty(checkpoint, "a checkpoint id from the training adapter")?;
-        if checkpoint.contains("://") {
-            bail!("Use an opaque checkpoint id, not a provider URI.");
-        }
-    }
     let tx = store.begin_immediate()?;
     let mut record = owned(store, experiment, caller)?;
     completed_run(store, experiment, run_id)?;
     require_stopped(store, &RunsDb(store).list_runs_by_experiment(experiment)?)?;
+    load_results(store, &mut record)?;
+    if !run_result(&record, run_id)?
+        .checkpoints
+        .contains(checkpoint)
+    {
+        bail!("The run's checkpoints changed while they were being checked. Try again.");
+    }
     if record.selected_run_id.is_some()
         && (record.selected_run_id.as_deref() != Some(run_id)
-            || record.output_checkpoint_id.as_deref() != checkpoint)
+            || record.output_checkpoint_id.as_deref() != Some(checkpoint.id.as_str()))
     {
         bail!("The selected result is fixed. Create a child to investigate further.");
     }
     record.selected_run_id = Some(run_id.into());
-    record.output_checkpoint_id = checkpoint.map(str::to_owned);
+    record.output_checkpoint_id = Some(checkpoint.id.clone());
     record.retry_after_run_id = None;
     save(store, &record)?;
     tx.commit()?;

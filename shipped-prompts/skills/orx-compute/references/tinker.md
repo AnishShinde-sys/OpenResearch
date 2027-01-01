@@ -36,6 +36,7 @@ orx exp run <expId> --backend tinker
   requests. Already accepted requests may finish; do not claim provider-side
   termination.
 
-There is no flavor, host, image, manifest, or provider-specific timeout option.
+A run stops after four hours unless `--timeout` sets another limit, such as `30m`.
+There is no flavor, host, image or manifest option.
 The machine running orx must remain awake and connected while the controller is
 active.

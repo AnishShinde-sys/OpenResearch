@@ -236,7 +236,7 @@ tool!(
         let mut lines = Vec::new();
         for id in chat_ids(&args.chat_ids)? {
             let store = Store::open()?;
-            let target = chat(&store, &id)?;
+            let target = visible_chat(&store, &caller.id, &id)?;
             if target.id == caller.id {
                 return Err(anyhow!("A chat cannot subscribe to itself.").into());
             }
@@ -319,7 +319,7 @@ tool!(
     |cx, args| {
         let caller = cx.agent()?;
         let store = Store::open()?;
-        let target = chat(&store, required(&args.chat_id, "chatId")?)?;
+        let target = visible_chat(&store, &caller.id, required(&args.chat_id, "chatId")?)?;
         let working = cx.chat.turns.state().occupied(&target.id).await.is_some();
 
         let unread: Vec<news::News> = news::chat_news(&store, cx.chat.leases(), Some(&caller.id))?
@@ -1269,6 +1269,7 @@ fn read(caller: &StoredChatSession, args: &ReadArgs) -> Result<String> {
             bail!("The message belongs to a different chat.");
         }
         if reference.is_some() {
+            visible_chat(&store, &caller.id, &message.session_id)?;
             return delegation::read_message(message);
         }
     }
@@ -1277,7 +1278,7 @@ fn read(caller: &StoredChatSession, args: &ReadArgs) -> Result<String> {
         .map(|message| message.session_id.as_str())
         .or(chat_id)
         .unwrap_or(&caller.id);
-    let target = chat(&store, id)?;
+    let target = visible_chat(&store, &caller.id, id)?;
     let limit = args.limit.unwrap_or(10).clamp(1, 50);
     delegation::transcript(
         &store,
@@ -1291,10 +1292,16 @@ async fn send(state: &Cx, caller: &StoredChatSession, args: &SendArgs) -> Result
     let store = Store::open()?;
     let target = chat(&store, required(&args.chat_id, "chatId")?)?;
     let written = required(&args.message, "message")?;
+    let expanded = match runs::post_training::worker_assignment(&store, &caller.id)? {
+        Some(assigned) if assigned.orchestrator_chat_id != target.id => {
+            bail!("A post-training worker can message only its orchestrator.")
+        }
+        Some(_) => written.to_string(),
+        None => delegation::expand_refs(&store, written)?,
+    };
     let message = format!(
-        "{ORX_MESSAGE_PREFIX}Message from chat `{}`:\n\n{}",
+        "{ORX_MESSAGE_PREFIX}Message from chat `{}`:\n\n{expanded}",
         caller.id,
-        delegation::expand_refs(&store, written)?
     );
     let shown = OrxDisplay {
         text: written.to_string(),
@@ -1342,7 +1349,7 @@ async fn send(state: &Cx, caller: &StoredChatSession, args: &SendArgs) -> Result
 
 async fn answer(state: &Cx, caller: &StoredChatSession, args: AnswerArgs) -> Result<String> {
     let store = Store::open()?;
-    let target = chat(&store, required(&args.chat_id, "chatId")?)?;
+    let target = visible_chat(&store, &caller.id, required(&args.chat_id, "chatId")?)?;
     let prompt_id = required(&args.prompt_id, "promptId")?;
     let pending = delegation::pending_prompt(&store, &target.id)?
         .filter(|pending| pending.id == prompt_id)
@@ -1952,7 +1959,7 @@ async fn wait(state: &Cx, caller: &StoredChatSession, args: WaitArgs) -> Result<
         let store = Store::open()?;
         if let Some(ids) = &named {
             for id in ids {
-                chat(&store, id)?;
+                visible_chat(&store, &caller.id, id)?;
                 if id == &caller.id {
                     bail!("A chat cannot wait on itself.");
                 }
@@ -2080,6 +2087,9 @@ async fn chats(state: &Cx, caller: &StoredChatSession, args: &ChatsArgs) -> Resu
 
     let activity = Activity::read(state).await?;
     let store = Store::open()?;
+    if runs::post_training::worker_assignment(&store, &caller.id)?.is_some() {
+        bail!("A post-training worker cannot browse other chats. Its assignment holds everything its orchestrator chose to share.");
+    }
     let listing = Listing {
         activity,
         projects: projects::list(&store)?
@@ -2388,6 +2398,14 @@ fn chat_ids(ids: &[String]) -> Result<Vec<String>> {
         bail!("`chatIds` needs at least one chat id.");
     }
     Ok(ids)
+}
+
+fn visible_chat(store: &Store, caller: &str, id: &str) -> Result<StoredChatSession> {
+    let target = chat(store, id)?;
+    if target.id != caller && runs::post_training::worker_assignment(store, caller)?.is_some() {
+        bail!("A post-training worker can read only its own chat.");
+    }
+    Ok(target)
 }
 
 fn chat(store: &Store, id: &str) -> Result<StoredChatSession> {

@@ -388,8 +388,10 @@ pub struct CommitPath {
 pub struct ListExperiments;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ExperimentList {
     pub experiments: Vec<store::LocalExperiment>,
+    pub post_training: Vec<crate::post_training::Experiment>,
     pub project: ProjectView,
 }
 
@@ -409,6 +411,7 @@ impl Command for ListExperiments {
         let project = crate::resolve::resolve_project(&store, &id)?;
         let experiments = crate::db::experiments(&store, &project.id)?;
         Ok(ExperimentList {
+            post_training: crate::post_training::in_project(&store, &project.id)?,
             experiments,
             project: ProjectView::of(project),
         })
@@ -487,7 +490,13 @@ impl Command for CreateExperiment {
                     if session.project_id != project.id {
                         return Err(bad_request("The orchestrator must belong to this project."));
                     }
-                    Some(crate::post_training::prepare(&store, &project, parent.as_ref(), owner, plan).map_err(refused)?)
+                    let prepared = crate::post_training::prepare(&store, &project, parent.as_ref(), owner, plan).map_err(refused)?;
+                    if let Some(path) = &prepared.input.checkpoint_path {
+                        tokio::runtime::Handle::current()
+                            .block_on(compute::jobs::tinker::verify_checkpoint(path, &prepared.input.base_model))
+                            .map_err(refused)?;
+                    }
+                    Some(prepared)
                 }
                 None => {
                     if let Some(parent) = &parent {

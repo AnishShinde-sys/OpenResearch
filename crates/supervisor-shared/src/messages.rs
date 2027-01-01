@@ -269,6 +269,7 @@ pub enum ExitReason {
     Exited,
     Cancelled,
     SpawnFailed,
+    TimedOut,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +397,8 @@ pub struct LaunchIntent {
     pub source: Option<Sha>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancel_sh: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

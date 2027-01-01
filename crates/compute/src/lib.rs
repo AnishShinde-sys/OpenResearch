@@ -534,13 +534,12 @@ pub async fn plan(
 pub fn validate_run_args(spec: &RunSpec) -> Result<()> {
     if let Some(timeout) = &spec.timeout {
         match spec.backend.as_deref().unwrap_or("local") {
-            "local" | "ssh" => {
+            "ssh" => {
                 return Err(anyhow!("--timeout does not apply to this backend."));
             }
             "ray" => {
                 return Err(anyhow!("--timeout isn't supported on --backend ray."));
             }
-            "tinker" => {}
             _ => {
                 crate::jobs::huggingface::parse_timeout(timeout)?;
             }
@@ -628,9 +627,6 @@ pub fn validate_run_args(spec: &RunSpec) -> Result<()> {
         }
         if spec.image.is_some() {
             return Err(anyhow!("--image does not apply to --backend tinker."));
-        }
-        if spec.timeout.is_some() {
-            return Err(anyhow!("--timeout does not apply to --backend tinker."));
         }
     }
     if let Some(backend) = spec.backend.as_deref() {

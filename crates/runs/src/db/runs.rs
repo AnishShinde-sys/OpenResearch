@@ -12,11 +12,12 @@ use compute::SubmissionFence;
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Nullable, Text};
 use serde::{Deserialize, Serialize};
-use system::error::{anyhow, Context, Result};
+use system::error::{anyhow, bail, Context, Result};
 use system::now_ms;
 
 pub struct SubmittingRun<'a> {
     pub post_training_run: Option<&'a compute::backend::PostTrainingRunPlan>,
+    pub final_test: bool,
     pub id: &'a str,
     pub experiment_id: &'a str,
     pub project_id: &'a str,
@@ -438,13 +439,21 @@ impl RunsDb<'_> {
 
     pub fn insert_submitting_run(self, run: SubmittingRun<'_>) -> Result<()> {
         let tx = self.begin_immediate()?;
-        let post_training = crate::post_training::check_launch(
-            self.0,
-            run.experiment_id,
-            run.chat_session_id,
-            run.post_training_run,
-            run.commit_sha,
-        )?;
+        let post_training = if run.final_test {
+            Some(crate::post_training::start_final_test(
+                self.0,
+                run.experiment_id,
+                run.chat_session_id,
+            )?)
+        } else {
+            crate::post_training::check_launch(
+                self.0,
+                run.experiment_id,
+                run.chat_session_id,
+                run.post_training_run,
+                run.commit_sha,
+            )?
+        };
         diesel::insert_into(schema::runs::table)
             .values((
                 schema::runs::id.eq(run.id),
@@ -464,10 +473,17 @@ impl RunsDb<'_> {
             ))
             .execute(&mut *self.conn())?;
         if let Some(record) = post_training {
-            let plan = run
-                .post_training_run
-                .ok_or_else(|| anyhow!("The run plan is missing."))?;
-            crate::post_training::record_run(self.0, record, run.id, plan.clone())?;
+            if !matches!(run.launch.kind.as_str(), "tinker" | "tinker_job") {
+                bail!("Post-training experiments train on Tinker. Launch this run with --backend tinker.");
+            }
+            if run.final_test {
+                crate::post_training::record_final_test(self.0, record, run.id)?;
+            } else {
+                let plan = run
+                    .post_training_run
+                    .ok_or_else(|| anyhow!("The run plan is missing."))?;
+                crate::post_training::record_run(self.0, record, run.id, plan.clone())?;
+            }
         }
         tx.commit()?;
         Ok(())

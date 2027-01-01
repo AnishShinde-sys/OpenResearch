@@ -39,4 +39,6 @@ See `shipped-prompts/skills/orx-experiment-runs/references/post-training.md` for
 
 ### Remaining boundary
 
-Checkpoint handles and gym/evaluation references are recorded, not provider-verified. Declared method/configuration checks cannot prove arbitrary training code follows them. There is no protected Tinker adapter in this checkout: provider checkpoint kind/compatibility checks, opaque-handle resolution, protected evaluation and authoritative compute/time/spend budgets remain necessary before unattended training. No actual Tinker checkpoint resume or model training is claimed by these tests. The candidate limit is not a spending cap. The design should be reassessed if real adapter integration cannot consume these frozen inputs without adding competing state owners.
+Runs train on Tinker, name the checkpoints they save, and are scored by a scorer OpenResearch owns. A checkpoint is checked with Tinker before it can be selected or trained from. Each run has a time limit, and the final test runs once per project. Workers' `orx` commands show only their own experiment.
+
+What is still missing: a worker runs as the same user on the same machine, so this separation guides an honest agent and does not contain a hostile one. Full separation needs a container per worker. Training code can still ignore its declared method or train on the picking problems. There is no spending cap. The tests use a stand-in for Tinker, so they prove the workflow and not that any model improved.

@@ -202,14 +202,27 @@ impl Command for CreateRun {
         let api = cx.runs.clone();
         let experiment = crate::resolve::resolve_experiment(&api.store(), &args.exp_id)?;
         args.chat_session_id = chat;
-        crate::post_training::check_launch(
-            &api.store(),
-            &experiment.id,
-            args.chat_session_id.as_deref(),
-            args.post_training_run.as_ref(),
-            None,
-        )
+        if args.final_test {
+            crate::post_training::start_final_test(
+                &api.store(),
+                &experiment.id,
+                args.chat_session_id.as_deref(),
+            )
+            .map(|_| ())
+        } else {
+            crate::post_training::check_launch(
+                &api.store(),
+                &experiment.id,
+                args.chat_session_id.as_deref(),
+                args.post_training_run.as_ref(),
+                None,
+            )
+            .map(|_| ())
+        }
         .map_err(refused)?;
+        if args.post_training_run.is_some() || args.final_test {
+            args.backend.get_or_insert_with(|| "tinker".into());
+        }
         let (id, backend, warnings) = (cx.wiring.launch)(experiment.clone(), args)
             .await
             .map_err(refused)?;
@@ -371,7 +384,7 @@ impl Command for ExperimentStatus {
                 run.run = crate::run::Run::from_store(&store, row, api.cancel_error(&row.id))?;
             }
             Ok(StatusView {
-                post_training: crate::post_training::get(&store, &experiment.id)?,
+                post_training: crate::post_training::with_results(&store, &experiment.id)?,
                 experiment,
                 parent_branch,
                 project_run_command: project_command,

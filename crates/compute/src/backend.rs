@@ -145,8 +145,8 @@ pub struct ExpRunArgs {
     /// `--backend k8s`, set the image in the manifest instead.
     #[arg(long)]
     pub image: Option<String>,
-    /// Job timeout (with `--backend hf/modal/vercel/k8s/slurm/openresearch`): 90s,
-    /// 30m, 4h, 1d. Default 4h (HF's own default is only 30 minutes; Vercel
+    /// Job timeout (with `--backend tinker/local/hf/modal/vercel/k8s/slurm/openresearch`): 90s,
+    /// 30m, 4h, 1d. Default 4h, except `--backend local`, which has none (HF's own default is only 30 minutes; Vercel
     /// defaults to 40m on Hobby so a 45-minute session still includes 5 minutes
     /// to read logs and the exit status, and caps a session at 24h otherwise). With
     /// `--backend k8s` it counts from the run's start, excluding the wait for a
@@ -189,6 +189,10 @@ pub struct ExpRunArgs {
     #[arg(long = "sbatch-arg", value_name = "ARG", allow_hyphen_values = true)]
     #[serde(default)]
     pub sbatch_args: Vec<String>,
+    /// Score this post-training experiment's selected checkpoint on the final test. Works once per project.
+    #[arg(long, conflicts_with = "post_training_run")]
+    #[serde(default)]
+    pub final_test: bool,
     /// Launch even when another run is already in flight for this experiment.
     #[arg(long)]
     #[serde(default)]
